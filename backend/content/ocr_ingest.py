@@ -1089,7 +1089,8 @@ def ingest_question_from_image(
 
         question.options_are_images = True
         for letter in "ABCDE":
-            if not (getattr(question, f"option_{letter.lower()}") or "").strip():
+            current = (getattr(question, f"option_{letter.lower()}") or "").strip()
+            if current in ("", "—", "-"):
                 setattr(question, f"option_{letter.lower()}", VISUAL_OPTION_PLACEHOLDER)
     # OCR/Telegram tarama görseli uygulamada soru fotoğrafı OLMAZ.
     # Öğrenciye görünen görsel yalnızca panel «Soru fotoğrafı» (stem_image),

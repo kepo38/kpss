@@ -3,7 +3,10 @@
 from django.test import TestCase
 
 from content.models import Question, Subject, Topic
-from content.question_diagnosis import diagnose_question_public_id
+from content.question_diagnosis import (
+    _missing_option_images,
+    diagnose_question_public_id,
+)
 from content.telegram_panel import telegram_question_ocr_flags
 
 
@@ -39,6 +42,26 @@ class DiagnoseQuestionFoundTests(TestCase):
         self.assertTrue(diag.found)
         self.assertIn("C2", diag.priority_codes)
         self.assertIn("C3", diag.priority_codes)
+
+    def test_visual_placeholders_without_png_are_c2_c3(self):
+        Question.objects.create(
+            public_id="q_diag_visual_full_ph",
+            topic=self.topic,
+            stem="Haritadaki taralı alan hangi bölgedir?",
+            option_a="Görsel şık",
+            option_b="Görsel şık",
+            option_c="Görsel şık",
+            option_d="Görsel şık",
+            option_e="Görsel şık",
+            options_are_images=True,
+        )
+        q = Question.objects.get(public_id="q_diag_visual_full_ph")
+        diag = diagnose_question_public_id("q_diag_visual_full_ph")
+        self.assertTrue(diag.found)
+        self.assertEqual(_missing_option_images(q), ["A", "B", "C", "D", "E"])
+        self.assertIn("C2", diag.priority_codes)
+        self.assertIn("C3", diag.priority_codes)
+        self.assertTrue(diag.flags.partial)
 
     def test_text_question_risk_score(self):
         Question.objects.create(

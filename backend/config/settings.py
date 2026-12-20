@@ -319,6 +319,15 @@ FIREBASE_CREDENTIALS = os.environ.get(
     "FIREBASE_CREDENTIALS",
     str(BASE_DIR / "firebase-service-account.json"),
 )
+# Play Console'a bağlı servis hesabı (yoksa FIREBASE_CREDENTIALS).
+PLAY_SERVICE_ACCOUNT_FILE = os.environ.get("PLAY_SERVICE_ACCOUNT_FILE", "").strip()
+ANDROID_PACKAGE_NAME = os.environ.get(
+    "ANDROID_PACKAGE_NAME", "com.hedefkamu.hedef_kamu"
+).strip()
+# 1 = stüdyo: purchaseToken olmadan eski istemci senkronuna izin (üretimde kapalı).
+PLAY_BILLING_ALLOW_UNVERIFIED = os.environ.get(
+    "PLAY_BILLING_ALLOW_UNVERIFIED", ""
+).strip().lower() in {"1", "true", "yes"}
 FCM_ANNOUNCEMENT_TOPIC = os.environ.get("FCM_ANNOUNCEMENT_TOPIC", "kpss_duyuru")
 FCM_CONTENT_TOPIC = os.environ.get("FCM_CONTENT_TOPIC", "kpss_content")
 CONTENT_PUSH_DEBOUNCE_SECONDS = float(

@@ -1084,6 +1084,68 @@ class TelegramOcrFlagsTests(TestCase):
         self.assertTrue(flags.partial)
         self.assertTrue(flags.is_risky)
 
+    def test_visual_placeholder_text_without_crops_is_risky(self):
+        question = Question.objects.create(
+            topic=self.topic,
+            public_id="q_flags_visual_empty",
+            stem="Haritadaki taralı alan hangi bölgedir?",
+            option_a="Görsel şık",
+            option_b="Görsel şık",
+            option_c="Görsel şık",
+            option_d="Görsel şık",
+            option_e="Görsel şık",
+            options_are_images=False,
+            submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
+        )
+        flags = telegram_question_ocr_flags(question)
+        self.assertTrue(flags.partial)
+        self.assertTrue(flags.is_risky)
+        self.assertGreaterEqual(flags.risk_score, 2)
+
+    def test_visual_options_with_five_crops_not_option_risky(self):
+        from django.core.files.base import ContentFile
+
+        question = Question.objects.create(
+            topic=self.topic,
+            public_id="q_flags_visual_ok",
+            stem="Haritadaki taralı alan hangi bölgedir?",
+            option_a="Görsel şık",
+            option_b="Görsel şık",
+            option_c="Görsel şık",
+            option_d="Görsel şık",
+            option_e="Görsel şık",
+            options_are_images=True,
+            submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
+        )
+        tiny = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+        for letter in "ABCDE":
+            getattr(question, f"option_{letter.lower()}_image").save(
+                f"opt_{letter}_{question.public_id}.png",
+                ContentFile(tiny),
+                save=False,
+            )
+        question.save()
+        flags = telegram_question_ocr_flags(question)
+        self.assertFalse(flags.partial)
+        self.assertFalse(flags.is_risky)
+
+    def test_visual_options_missing_crops_is_risky(self):
+        question = Question.objects.create(
+            topic=self.topic,
+            public_id="q_flags_visual_partial",
+            stem="Haritadaki taralı alan hangi bölgedir?",
+            option_a="Görsel şık",
+            option_b="Görsel şık",
+            option_c="Görsel şık",
+            option_d="Görsel şık",
+            option_e="Görsel şık",
+            options_are_images=True,
+            submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
+        )
+        flags = telegram_question_ocr_flags(question)
+        self.assertTrue(flags.partial)
+        self.assertGreaterEqual(flags.risk_score, 2)
+
 
 class TelegramFileUniqueConstraintTests(TestCase):
     def setUp(self):

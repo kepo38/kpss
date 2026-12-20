@@ -69,3 +69,27 @@ _tmp_*.bat
 _tmp_*.txt
 **/__pycache__/
 *.py[cod]
+
+tmp_q_*
+tmp_hardcoded_topics.txt
+git_out*.txt
+tool/_*.txt
+
+# Backend backups, queues & scratch artifacts
+backend/db.sqlite3.bak*
+backend/reingest_telegram_queue.json
+backend/tmp_*.py
+backend/_*
+
+.kpss-last-api-base.txt
+.gradle-user-home/
+_agent_clean_diff.txt
+_base_*.html
+_qf_*.html
+_commit_*.txt
+_flutter_hits.txt
+_ocr_bold.txt
+_push_result.txt
+_search_results.txt
+backend/test_output.txt
+tmp_load_ccc.py

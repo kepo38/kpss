@@ -221,12 +221,11 @@ def crop_option_images(
     img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     width, height = img.size
     normalized = normalize_option_boxes(boxes) if boxes else {}
-    if boxes_look_valid(normalized):
-        # Harf etiketleri Gemini'de karışabiliyor — konuma göre yeniden etiketle
-        use_boxes = assign_boxes_reading_order(normalized)
-    else:
-        # Tek satır 5'li nadiren doğru; görsel şıklarda 3+2 daha yaygın
-        use_boxes = grid_option_boxes()
+    if not boxes_look_valid(normalized):
+        # Geçersiz/eksik bbox → ızgara uydurma yok (sessiz sahte crop olmasın).
+        return {}
+    # Harf etiketleri Gemini'de karışabiliyor — konuma göre yeniden etiketle
+    use_boxes = assign_boxes_reading_order(normalized)
     crops: dict[str, bytes] = {}
     for key in OPTION_KEYS:
         box = use_boxes.get(key)

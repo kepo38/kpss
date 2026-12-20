@@ -5,8 +5,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .models import OcrIngestLog, Question
+from .option_image_crop import VISUAL_OPTION_PLACEHOLDER
 
 _PLACEHOLDER_STEM = "Aşağıdaki görsele göre cevaplayınız."
+_EMPTY_OPTION_TEXT = frozenset({"", "—", "-", VISUAL_OPTION_PLACEHOLDER})
+_REQUIRED_VISUAL_CROPS = 5
+
+
+def _option_image_count(question: Question) -> int:
+    count = 0
+    for letter in "ABCDE":
+        field = getattr(question, f"option_{letter.lower()}_image", None)
+        name = (getattr(field, "name", None) or "").strip()
+        if name:
+            count += 1
+    return count
 
 
 @dataclass(frozen=True)
@@ -43,9 +56,17 @@ def telegram_question_ocr_flags(question: Question) -> TelegramOcrFlags:
 
     opts = question.options_map()
     filled = sum(
-        1 for letter in "ABCDE" if (opts.get(letter) or "").strip() not in ("", "—", "-")
+        1
+        for letter in "ABCDE"
+        if (opts.get(letter) or "").strip() not in _EMPTY_OPTION_TEXT
     )
-    if filled < 3:
+    visual = bool(question.options_are_images)
+    crop_count = _option_image_count(question) if visual else 0
+    if visual:
+        if crop_count < _REQUIRED_VISUAL_CROPS:
+            partial = True
+            risk_score += 2
+    elif filled < 3:
         partial = True
         risk_score += 2
 

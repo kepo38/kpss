@@ -18,6 +18,7 @@ class PremiumSyncService {
     bool? isPremium,
     String? productId,
     DateTime? expiresAt,
+    String? purchaseToken,
   }) async {
     final auth = AuthService.instance;
     if (!auth.hasBackendSession) return false;
@@ -26,8 +27,20 @@ class PremiumSyncService {
     final premium = isPremium ?? billing.premiumNotifier.value;
     final pid = productId ??
         (premium ? (billing.activeProductId ?? '') : '');
+    var token = (purchaseToken ?? '').trim();
+    if (token.isEmpty && premium) {
+      final prefs = await SharedPreferences.getInstance();
+      token = (prefs.getString(IapConstants.premiumPurchaseTokenPrefsKey) ?? '')
+          .trim();
+    }
 
     try {
+      final body = <String, dynamic>{
+        'productId': pid,
+        'isPremium': premium,
+        'expiresAt': expiresAt?.toIso8601String(),
+      };
+      if (token.isNotEmpty) body['purchaseToken'] = token;
       final response = await http
           .post(
             ApiConfig.premiumSyncUri(),
@@ -35,11 +48,7 @@ class PremiumSyncService {
               ...auth.authHeaders,
               'Content-Type': 'application/json',
             },
-            body: jsonEncode({
-              'productId': pid,
-              'isPremium': premium,
-              'expiresAt': expiresAt?.toIso8601String(),
-            }),
+            body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 12));
       if (response.statusCode >= 200 && response.statusCode < 300) {

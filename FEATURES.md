@@ -1,10 +1,10 @@
 # Hedef Kamu (KPSS Akademi) — Özellik Kataloğu
 
-> **Son güncelleme:** 2026-10-03 (KPSS net · Gelişim BAŞARI · pratik şık kilidi)
+> **Son güncelleme:** 2026-12-20 (Play Premium token doğrulama)
 
 Bu dosya uygulamadaki **tüm kullanıcı ve yönetici özelliklerini** tek kaynakta toplar. Yeni özellik eklendiğinde, mevcut bir özellik değiştirildiğinde veya kaldırıldığında **aynı PR/commit ile güncellenmelidir**.
 
-**Premium kaynağı:** Play Billing aboneliği **veya** panel/API `isPremium` / promosyon / mini deneme ödül günleri → `PremiumService.instance.isPremium` (`premium_service.dart`, `play_billing_service.dart`). Kapı yardımcısı: `PremiumGate.requirePremium` / `navigate` → paywall.
+**Premium kaynağı:** Play Billing aboneliği (sunucu `purchaseToken` → Play Developer API) **veya** panel grant / promosyon / mini deneme ödül günleri → `PremiumService.instance.isPremium`. Kapı: `PremiumGate.requirePremium`.
 
 ---
 
@@ -20,6 +20,27 @@ Bu dosya uygulamadaki **tüm kullanıcı ve yönetici özelliklerini** tek kayna
 **Referans dosyalar:** `lib/screens/`, `lib/services/`, `lib/widgets/`, `backend/content/`
 
 > **Dart paketi:** `kpss_akademi` · **Android applicationId:** `com.hedefkamu.hedef_kamu` · **Sürüm:** `1.0.1+3` · **Stack:** Flutter + Django REST + panel (`/panel/`)
+
+### 20 Aralık 2026 — Play Premium token doğrulama
+
+`POST /premium/sync/` artık istemci `isPremium` bayrağına güvenmez. Abonelik `purchaseToken` Google Play Developer API ile doğrulanır; bitiş tarihi Google’dan gelir. Panel/promo `premium_grant_note` silinmez.
+
+| Alan | Ne yapıldı | Dosyalar |
+|:---|:---|:---|
+| **Sunucu doğrulama** | Token yoksa grant yok (stüdyo: `PLAY_BILLING_ALLOW_UNVERIFIED=1`) | `play_billing.py`, `PremiumSyncView` |
+| **İstemci** | Play `purchaseToken` gönderilir ve yerelde saklanır | `play_billing_service.dart`, `premium_sync_service.dart` |
+| **Kurulum** | Play Console servis hesabı + `google-auth` | `PLAY_STORE.md`, `settings.py` |
+
+### 11 Aralık 2026 — Onay kuyruğu görsel şık riski
+
+Telegram onay kuyruğu `"Görsel şık"` metnini dolu şık sanıyordu; kırpma yokken soru «Tam OCR» kalıyordu.
+
+| Alan | Ne yapıldı | Dosyalar |
+|:---|:---|:---|
+| **Risk skoru** | Placeholder şık metin sayılmaz; görsel şıkta A–E PNG (5 crop) şart | `telegram_panel.py` |
+| **Kırpma** | Geçersiz bbox’ta 3+2 ızgara uydurma yok; crop boş kalır | `option_image_crop.py` |
+| **Ingest** | Görsel modda boş/`—` şıklar placeholder’a çevrilir | `ocr_ingest.py` |
+| **Teşhis C2/C3** | Placeholder harfler de eksik PNG sayılır | `question_diagnosis.py` |
 
 ### 2–3 Ekim 2026 — KPSS net · Gelişim BAŞARI · pratik şık kilidi
 
@@ -875,7 +896,7 @@ Panel önizlemesi CSS: `--exam-serif`, `--exam-math`, `--exam-sans` (`panel.css`
 | **Anonim backend oturumu** | Firebase anonim + Django `AppUser` token | `auth_service.dart`, `backend/content/auth.py` |
 | **Google giriş / bağlama** | ID token → `POST /api/v1/auth/google/`; hesap zaten bağlıysa `signInWithCredential`; beklemede **Giriş Yapılıyor…** | `auth_service.dart`, `login_screen.dart` |
 | **Profil senkronu** | `GET/PATCH /api/v1/me/` — Premium bayrağı, görünen ad (haftada en fazla 1 değişiklik); `premiumProductId` / `isYearlyPremium` | `backend/content/views.py`, `auth.py` |
-| **Premium sync** | Play ürün id + süre → `POST /api/v1/premium/sync/` (Bearer); offline pack sunucu kapısı | `premium_sync_service.dart`, `play_billing_service.dart`, `PremiumSyncView` |
+| **Premium sync** | Play `purchaseToken` → Developer API; panel grant korunur | `premium_sync_service.dart`, `play_billing.py`, `PremiumSyncView` |
 | **Ağ güvenliği engeli** | VPN/adblock DNS tespiti → ücretsiz kullanıcıda kilit; **Premium** muaf; QA/dev cihaz allowlist (MainActivity screenshot allowlist ile aynı Android ID/model/serial) → `DevDeviceAllowlist` / `NetworkSecurityGate` | `network_security_service.dart`, `network_security_gate.dart`, `dev_device_allowlist.dart`, `security_warning_modal.dart`, `MainActivity.kt` |
 | **Ekran görüntüsü yasağı** | Android `FLAG_SECURE` (release; debug/QA allowlist hariç). Paylaşım yakalama: `ScreenshotGate` geçici açar. iOS ekran kaydında siyah örtü. Yanlış defteri paylaşımı: ücretsiz **1/gün** (+reklam), Premium **3/gün**, filigranlı PNG. Quiz banner: panel `bannerAdsEnabled` | `MainActivity.kt`, `AppDelegate.swift`, `screenshot_gate.dart`, `wrong_notebook_share_service.dart`, `ad_manager.dart`, `app_config_service.dart` |
 | **Pack indirme güvenliği** | Tam pack **Bearer + yıllık premium**; katalog hafif meta açık kalabilir; at-rest şifreleme yok (SQLite düz JSON) — DRM değil, scrape engeli | `ContentPackView`, `content_sync_service.dart` |
@@ -1058,7 +1079,7 @@ Tanım: `backend/content/urls.py`, `views.py`, `serializers.py`. Mobil taban: `l
 | `GET /pack/version/` | İçerik paketi sürümü | **Bearer + yıllık Premium** | `ContentSyncService` |
 | `GET /pack/` | Tam yayın paketi (`summaryCards: []` eski istemci uyumu) | **Bearer + yıllık Premium** | `ContentSyncService` / `OfflinePackService` |
 | `GET /catalog/` | Hafif katalog meta (`summaryCards: []` eski istemci uyumu) | Hayır | `ContentBankService` |
-| `POST /premium/sync/` | Play `productId` / `isPremium` / `expiresAt` → `AppUser` | Bearer | `PremiumSyncService` |
+| `POST /premium/sync/` | Play `purchaseToken` doğrulama + `productId` / `isPremium` → `AppUser` | Bearer | `PremiumSyncService` |
 | `GET/POST /daily-quota/` | Ders bazlı ücretsiz test hakkı (`?subject=`); Google hesap yanığı | Bearer (Google) | `DailyQuotaService` |
 | `GET /curriculum/` | Müfredat yapısı | Hayır | — |
 | `GET /questions/?ids=` | ID ile soru gövdeleri | Hayır | `QuestionFetchService` |

@@ -120,10 +120,11 @@ class OptionImageCropTests(unittest.TestCase):
         self.assertEqual(out.getpixel((1, 1))[3], 0)
         self.assertEqual(out.getpixel((20, 20))[3], 255)
 
-    def test_crop_falls_back_to_grid(self):
+    def test_crop_invalid_boxes_returns_empty(self):
         image = _solid_jpeg()
         crops = crop_option_images(image, {"A": [0.0, 0.0, 0.9, 0.9]})
-        self.assertEqual(len(crops), 5)
+        self.assertEqual(crops, {})
+        self.assertEqual(crop_option_images(image, None), {})
         self.assertEqual(len(grid_option_boxes()), 5)
         self.assertEqual(len(equal_band_boxes()), 5)
 

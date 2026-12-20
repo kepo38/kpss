@@ -155,7 +155,10 @@ dogru_cevap:
 
 detayli_cozum:
 - Görselde çözüm metni varsa onu aktar.
-- Yoksa Türkçe, adım adım, öğretici bir çözüm yaz.
+- Yoksa Türkçe, kısa, öğretici çözüm yaz.
+- Görselde olmayan madde numarası, değişiklik yılı, yaş eşiği, kanun adı uydurma.
+- Terim karıştırma (ör. ortaöğretim ≠ ortaokul; ilköğretim ≠ ilkokul).
+- Emin değilsen o cümleyi yazma; şık gerekçesini metinden çıkar.
 - Matematikte LaTeX ($...$) kullan.
 - \\hphantom / \\phantom kullanma; dikey işlemi array ile yaz.
 - Çözümü mobil uygulama MarkdownBody ile gösterecek; HTML kullanma.

@@ -17,6 +17,7 @@ from .auth import (
     user_to_dict,
 )
 from .embeddings import similar_questions
+from .play_billing import PlayBillingError, apply_play_premium_sync, parse_sync_payload
 from .models import (
     Announcement,
     get_mobile_ui_config,
@@ -209,10 +210,7 @@ class ContentPackVersionView(APIView):
 
 
 class PremiumSyncView(APIView):
-    """Play istemci entitlement senkronu (şimdilik client trust).
-
-    TODO: Play Developer API ile purchase token doğrulaması.
-    """
+    """Play abonlik senkronu — purchaseToken Play Developer API ile doğrulanır."""
 
     authentication_classes = []
     permission_classes = []
@@ -222,67 +220,26 @@ class PremiumSyncView(APIView):
         if user is None:
             return Response({"detail": "Oturum gerekli."}, status=401)
 
-        raw_premium = request.data.get("isPremium")
-        if raw_premium is None:
-            raw_premium = request.data.get("is_premium")
-        if isinstance(raw_premium, bool):
-            is_premium = raw_premium
-        elif isinstance(raw_premium, (int, float)):
-            is_premium = raw_premium == 1
-        elif isinstance(raw_premium, str):
-            is_premium = raw_premium.strip().lower() in {"1", "true", "yes"}
-        else:
-            is_premium = False
-
-        product_id = (
-            request.data.get("productId")
-            or request.data.get("product_id")
-            or ""
+        payload = request.data
+        if not isinstance(payload, dict):
+            payload = dict(payload)
+        wants_premium, product_id, purchase_token, expires_raw = parse_sync_payload(
+            payload
         )
-        product_id = str(product_id).strip()[:64]
-
-        expires_raw = request.data.get("expiresAt")
-        if expires_raw is None:
-            expires_raw = request.data.get("expires_at")
-
-        from django.utils.dateparse import parse_datetime
-
-        expires_at = None
-        if expires_raw:
-            expires_at = parse_datetime(str(expires_raw).strip())
-            if expires_at is None:
-                return Response(
-                    {"detail": "expiresAt geçersiz ISO8601."},
-                    status=400,
-                )
-
-        if not is_premium:
-            if (user.premium_grant_note or "").strip():
-                return Response(user_to_dict(user))
-            user.is_premium = False
-            user.premium_expires_at = None
-            user.premium_product_id = ""
-            user.save(
-                update_fields=[
-                    "is_premium",
-                    "premium_expires_at",
-                    "premium_product_id",
-                    "updated_at",
-                ]
+        try:
+            apply_play_premium_sync(
+                user,
+                wants_premium=wants_premium,
+                product_id=product_id,
+                purchase_token=purchase_token,
+                client_expires_at=expires_raw,
             )
-        else:
-            user.is_premium = True
-            user.premium_expires_at = expires_at
-            user.premium_product_id = product_id
-            user.save(
-                update_fields=[
-                    "is_premium",
-                    "premium_expires_at",
-                    "premium_product_id",
-                    "updated_at",
-                ]
+        except PlayBillingError as exc:
+            return Response(
+                {"detail": exc.message, "code": exc.code},
+                status=exc.status,
             )
-
+        user.refresh_from_db()
         return Response(user_to_dict(user))
 
 

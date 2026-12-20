@@ -56,13 +56,17 @@ Play Console'da **App signing** etkin olmalı. Release build için `android/key.
 4. Başarılı satın alma → premium aktif, reklamlar kapanır
 5. **Satın Alımları Geri Yükle** → cihaz değişiminde restore
 
-## 7. Production Güvenlik (Önerilen)
+## 7. Production güvenlik — Play token doğrulama
 
-Şu an premium durumu cihazda `SharedPreferences` ile saklanır. Production için:
+Sunucu `POST /api/v1/premium/sync/` içinde `purchaseToken` alanını [Google Play Developer API](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.subscriptionsv2) ile doğrular. İstemci `isPremium: true` tek başına yetmez.
 
-- `purchase.verificationData.serverVerificationData` backend'e gönderilmeli
-- [Google Play Developer API](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.subscriptions) ile doğrulama yapılmalı
-- Backend premium bitiş tarihini authoritative kaynak olarak tutmalı
+1. Play Console → **Users and permissions** → servis hesabı (Android Publisher).
+2. JSON anahtarı: `PLAY_SERVICE_ACCOUNT_FILE` veya mevcut `FIREBASE_CREDENTIALS` dosyası (aynı hesap Play’e bağlı olmalı).
+3. `pip install google-auth` (firebase-admin kuruluysa gelir).
+4. Paket adı: `ANDROID_PACKAGE_NAME` (varsayılan `com.hedefkamu.hedef_kamu`).
+5. Yerel stüdyo (Play API yok): `PLAY_BILLING_ALLOW_UNVERIFIED=1` — üretimde kullanmayın.
+
+Panel hediye / promo (`premium_grant_note`) Play senkronu ile silinmez. Cihazda Premium önbelleği reklamlar için kalır; offline paket / benzer soru sunucu `is_yearly_premium` / `premium_active` ister.
 
 ## 8. Play Console Kontrol Listesi
 

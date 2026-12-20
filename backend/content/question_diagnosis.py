@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from django.core.files.storage import default_storage
 
 from content.models import OcrIngestLog, Question
-from content.option_image_crop import VISUAL_OPTION_PLACEHOLDER
 from content.telegram_panel import TelegramOcrFlags, telegram_question_ocr_flags
 
 _PLACEHOLDER_STEM = "Aşağıdaki görsele göre cevaplayınız."
@@ -88,13 +87,11 @@ def permanent_png_info(question: Question) -> PermanentPngInfo:
 
 
 def _missing_option_images(question: Question) -> list[str]:
+    """Görsel şıkta A–E için kayıtlı PNG şart; placeholder metin crop sayılmaz."""
     if not question.options_are_images:
         return []
     missing: list[str] = []
     for letter in "ABCDE":
-        opts = (getattr(question, f"option_{letter.lower()}") or "").strip()
-        if opts in ("", "—", "-", VISUAL_OPTION_PLACEHOLDER):
-            continue
         path = _storage_path(getattr(question, f"option_{letter.lower()}_image"))
         if not path:
             missing.append(letter)

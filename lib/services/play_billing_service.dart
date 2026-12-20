@@ -253,13 +253,21 @@ class PlayBillingService {
     }
   }
 
+  String? _purchaseTokenOf(PurchaseDetails purchase) {
+    if (purchase is GooglePlayPurchaseDetails) {
+      final token = purchase.billingClientPurchase.purchaseToken.trim();
+      if (token.isNotEmpty) return token;
+    }
+    final server = purchase.verificationData.serverVerificationData.trim();
+    return server.isEmpty ? null : server;
+  }
+
   Future<void> _grantPremium(PurchaseDetails purchase) async {
     final productId = purchase.productID;
     if (!IapConstants.subscriptionIds.contains(productId)) return;
 
-    // Production: purchase.verificationData.serverVerificationData
-    // backend'de Google Play Developer API ile doğrulanmalıdır.
     final expiry = _estimateExpiry(productId);
+    final purchaseToken = _purchaseTokenOf(purchase);
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(IapConstants.premiumPrefsKey, true);
@@ -268,6 +276,12 @@ class PlayBillingService {
       IapConstants.premiumExpiryPrefsKey,
       expiry.toIso8601String(),
     );
+    if (purchaseToken != null) {
+      await prefs.setString(
+        IapConstants.premiumPurchaseTokenPrefsKey,
+        purchaseToken,
+      );
+    }
 
     _applyPremiumState(true, productId: productId, expiry: expiry);
     unawaited(
@@ -275,6 +289,7 @@ class PlayBillingService {
         isPremium: true,
         productId: productId,
         expiresAt: expiry,
+        purchaseToken: purchaseToken,
       ),
     );
   }
@@ -337,6 +352,7 @@ class PlayBillingService {
     await prefs.remove(IapConstants.premiumPrefsKey);
     await prefs.remove(IapConstants.premiumProductPrefsKey);
     await prefs.remove(IapConstants.premiumExpiryPrefsKey);
+    await prefs.remove(IapConstants.premiumPurchaseTokenPrefsKey);
     _applyPremiumState(false);
     if (_hasServerPremiumGrant()) return;
     unawaited(
