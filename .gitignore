@@ -43,6 +43,8 @@ app.*.map.json
 # Environment
 .env
 .env.*
+!.env.example
+!**/.env.example
 
 # Firebase secrets
 backend/firebase-service-account.json
@@ -55,5 +57,41 @@ google-services.json
 backend/db.sqlite3
 backend/media/
 backend/staticfiles/
+telegram_bot.lock
+logs/telegram-auto.log
+logs/telegram-watch.log
+!logs/safety.log
+!logs/file-integrity.txt
+!logs/critical-bats-manifest.txt
+telegram_chat_messages.json
+_tmp_old_math.js
+_tmp_*.bat
+_tmp_*.txt
 **/__pycache__/
 *.py[cod]
+
+tmp_q_*
+tmp_hardcoded_topics.txt
+git_out*.txt
+tool/_*.txt
+
+# Backend backups, queues & scratch artifacts
+backend/db.sqlite3.bak*
+backend/reingest_telegram_queue.json
+backend/tmp_*.py
+backend/_*
+
+.kpss-last-api-base.txt
+.gradle-user-home/
+_agent_clean_diff.txt
+_base_*.html
+_qf_*.html
+_commit_*.txt
+_flutter_hits.txt
+_ocr_bold.txt
+_push_result.txt
+_search_results.txt
+backend/test_output.txt
+tmp_load_ccc.py
+
+_archive/
