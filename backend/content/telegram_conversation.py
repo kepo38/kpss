@@ -227,6 +227,12 @@ def apply_solution_and_release(
     question.solution = solution
     question.save(update_fields=["solution"])
     refresh_question_embedding(question)
+    from .print_exam.telegram_ingest import (
+        publish_ilkokul_telegram_question,
+        telegram_panel_destination,
+    )
+
+    publish_ilkokul_telegram_question(question)
     if telegram_user_id is not None:
         clear_session(telegram_user_id, question=question)
     else:
@@ -243,7 +249,7 @@ def apply_solution_and_release(
     lines = [
         "Çözüm kaydedildi.",
         f"Kimlik: {question.public_id}",
-        "Panel → Onay bekleyen sorular → İncele → çözüm alanında görünür.",
+        telegram_panel_destination(question),
     ]
     if photo_bytes:
         lines.append("Annotasyonlu geometri görseli eklendi.")
@@ -434,6 +440,9 @@ def handle_photo_solution_decision(
         )
 
     if question is not None:
+        from .print_exam.telegram_ingest import publish_ilkokul_telegram_question
+
+        publish_ilkokul_telegram_question(question)
         clear_session(telegram_user_id, question=question)
         TelegramPendingSolution.objects.filter(
             chat_id=chat_id,
@@ -495,6 +504,9 @@ def resolve_photo_intake_after_ocr(
         )
     if pending is not None and pending.skip_solution:
         pending.delete()
+        from .print_exam.telegram_ingest import publish_ilkokul_telegram_question
+
+        publish_ilkokul_telegram_question(question)
         clear_session(telegram_user_id, question=question)
         return OcrIntakeOutcome(include_solution_prompt=False)
     if pending is not None and pending.awaiting_text:
@@ -721,6 +733,9 @@ def try_handle_conversation(
             )
         if normalized in _NO:
             public = session.question.public_id
+            from .print_exam.telegram_ingest import publish_ilkokul_telegram_question
+
+            publish_ilkokul_telegram_question(session.question)
             clear_session(telegram_user_id, question=session.question)
             remaining = TelegramBotSession.objects.filter(
                 telegram_user_id=telegram_user_id
@@ -751,11 +766,17 @@ def try_handle_conversation(
         question.solution = solution
         question.save(update_fields=["solution"])
         refresh_question_embedding(question)
+        from .print_exam.telegram_ingest import (
+            publish_ilkokul_telegram_question,
+            telegram_panel_destination,
+        )
+
+        publish_ilkokul_telegram_question(question)
         clear_session(telegram_user_id, question=question)
         return ConversationReply(
             "Çözüm kaydedildi.\n"
             f"Kimlik: {question.public_id}\n"
-            "Panel → Onay bekleyen sorular → İncele → çözüm alanında görünür."
+            f"{telegram_panel_destination(question)}"
         )
 
     clear_session(telegram_user_id, question=session.question)

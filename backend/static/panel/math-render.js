@@ -145,11 +145,64 @@
     );
   }
 
+  /** Baskıda güneş: KaTeX \\sun bilmez; nokta + kısa ışın. */
+  function sunHtml() {
+    var rays = "";
+    var i;
+    for (i = 0; i < 8; i++) {
+      var a = (i * Math.PI) / 4;
+      var x1 = 12 + Math.cos(a) * 5.1;
+      var y1 = 12 + Math.sin(a) * 5.1;
+      var x2 = 12 + Math.cos(a) * 9.2;
+      var y2 = 12 + Math.sin(a) * 9.2;
+      rays +=
+        '<line x1="' +
+        x1.toFixed(2) +
+        '" y1="' +
+        y1.toFixed(2) +
+        '" x2="' +
+        x2.toFixed(2) +
+        '" y2="' +
+        y2.toFixed(2) +
+        '" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
+    }
+    return (
+      '<span class="math-sun" aria-hidden="true">' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" ' +
+      'focusable="false" style="width:1em;height:1em;vertical-align:-0.12em;display:inline-block">' +
+      '<circle cx="12" cy="12" r="3.1" fill="currentColor"/>' +
+      rays +
+      "</svg></span>"
+    );
+  }
+
+  function renderMathChunk(tex, displayMode) {
+    var src = String(tex || "");
+    if (src.indexOf("\\sun") === -1) {
+      return renderMath(src, displayMode);
+    }
+    var re = /\\sun(?![A-Za-z])/g;
+    var out = "";
+    var last = 0;
+    var m;
+    while ((m = re.exec(src)) !== null) {
+      if (m.index > last) {
+        out += renderMath(src.slice(last, m.index), displayMode);
+      }
+      out += sunHtml();
+      last = m.index + m[0].length;
+    }
+    if (last < src.length) {
+      out += renderMath(src.slice(last), displayMode);
+    }
+    return out;
+  }
+
   /** Math gövdesinde \shapebox → HTML şekil; kalan parçalar KaTeX. */
   function renderMathWithShapes(tex, displayMode) {
     var src = rewriteSymbolicShapeOperators(String(tex || ""));
     if (src.indexOf("\\shapebox{") === -1) {
-      return renderMath(src, displayMode);
+      return renderMathChunk(src, displayMode);
     }
     var re = /\\shapebox\{(square|triangle)\}\{([^}]*)\}/g;
     var out = "";
@@ -161,7 +214,7 @@
         var trimmed = chunk.trim();
         if (trimmed) {
           if (looksLikeMath(trimmed) || /[\\^_{}]/.test(trimmed)) {
-            out += renderMath(trimmed, displayMode);
+            out += renderMathChunk(trimmed, displayMode);
           } else {
             out += escapeHtml(chunk);
           }
@@ -177,7 +230,7 @@
       var t2 = tail.trim();
       if (t2) {
         if (looksLikeMath(t2) || /[\\^_{}]/.test(t2)) {
-          out += renderMath(t2, displayMode);
+          out += renderMathChunk(t2, displayMode);
         } else {
           out += escapeHtml(tail);
         }
@@ -1676,7 +1729,7 @@
         closeList();
         html.push(
           '<div class="math-block">' +
-            renderMath(trimmed.slice(2, -2), true) +
+            renderMathChunk(trimmed.slice(2, -2), true) +
             "</div>"
         );
         return;

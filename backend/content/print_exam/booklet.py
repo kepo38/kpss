@@ -5,6 +5,10 @@ from __future__ import annotations
 import base64
 import re
 import secrets
+import socket
+from urllib.parse import urlparse
+
+from django.conf import settings
 
 from content.map_question_renderer import render_map_question
 from content.models import PrintExam, PrintExamItem, Question, Subject
@@ -19,9 +23,53 @@ def new_print_exam_token() -> str:
     return raw[:TOKEN_LENGTH]
 
 
+def _lan_ipv4() -> str:
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.connect(("8.8.8.8", 80))
+        ip = sock.getsockname()[0]
+        sock.close()
+    except OSError:
+        return ""
+    if ip and not ip.startswith("127."):
+        return ip
+    return ""
+
+
+def _phone_base_url() -> str:
+    configured = (getattr(settings, "PUBLIC_BASE_URL", "") or "").strip().rstrip("/")
+    ip = _lan_ipv4()
+    if ip:
+        port = "8000"
+        if configured:
+            parsed = urlparse(configured if "://" in configured else f"http://{configured}")
+            if parsed.port:
+                port = str(parsed.port)
+        return f"http://{ip}:{port}"
+    return configured
+
+
+def _is_loopback_url(url: str) -> bool:
+    raw = (url or "").strip()
+    if not raw:
+        return False
+    parsed = urlparse(raw if "://" in raw else f"http://{raw}")
+    host = (parsed.hostname or "").lower()
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
 def parent_scan_url(exam: PrintExam, request=None) -> str:
     path = f"/optik/{exam.public_token}/"
     base = (exam.public_base_url or "").strip().rstrip("/")
+    if base and not _is_loopback_url(base):
+        return f"{base}{path}"
+    if request is not None:
+        absolute = request.build_absolute_uri(path)
+        if not _is_loopback_url(absolute):
+            return absolute
+    phone = _phone_base_url()
+    if phone:
+        return f"{phone}{path}"
     if base:
         return f"{base}{path}"
     if request is not None:
@@ -47,6 +95,10 @@ def replace_exam_questions(exam: PrintExam, public_ids: list[str]) -> int:
             topic__subject__content_bank=Subject.BANK_ILKOKUL,
         )
     }
+    previous_added = {
+        item.question_id: item.added_at
+        for item in PrintExamItem.objects.filter(exam=exam)
+    }
     PrintExamItem.objects.filter(exam=exam).delete()
     n = 0
     for pid in ordered:
@@ -54,7 +106,10 @@ def replace_exam_questions(exam: PrintExam, public_ids: list[str]) -> int:
         if q is None:
             continue
         n += 1
-        PrintExamItem.objects.create(exam=exam, question=q, number=n)
+        item = PrintExamItem.objects.create(exam=exam, question=q, number=n)
+        kept = previous_added.get(q.id)
+        if kept is not None:
+            PrintExamItem.objects.filter(pk=item.pk).update(added_at=kept)
     return n
 
 
@@ -95,6 +150,54 @@ def option_layout(texts: list[str], *, visual: bool = False) -> str:
     return "stack"
 
 
+def question_print_row(
+    q: Question,
+    *,
+    display_number: int = 1,
+    scenario_stem: str = "",
+) -> dict:
+    """Tek sorunun kitapçık satırı — baskı önizlemesi ile aynı alanlar."""
+    options = []
+    for letter in OPTIONS:
+        key = letter.lower()
+        options.append(
+            {
+                "letter": letter,
+                "text": getattr(q, f"option_{key}"),
+                "image": getattr(q, f"option_{key}_image"),
+            }
+        )
+    figure = sanitize_figure_svg(q.figure_svg) if (q.figure_svg or "").strip() else ""
+    map_uri = ""
+    if q.map_template:
+        try:
+            png = render_map_question(q.map_template, q.map_markers)
+            map_uri = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+        except Exception:
+            map_uri = ""
+    layout = option_layout(
+        [opt["text"] for opt in options],
+        visual=bool(q.options_are_images),
+    )
+    return {
+        "number": display_number,
+        "display_number": display_number,
+        "question": q,
+        "subject": q.topic.subject.name,
+        "subject_slug": q.topic.subject.slug,
+        "topic": q.topic.name,
+        "scenario_stem": scenario_stem,
+        "options": options,
+        "is_visual": q.options_are_images,
+        "option_layout": layout,
+        "compact_options": layout == "row",
+        "table_mode": q.option_table,
+        "figure_svg": figure,
+        "has_image": bool(q.image),
+        "map_uri": map_uri,
+    }
+
+
 def booklet_questions(exam: PrintExam, kind: str = "A") -> list[dict]:
     from .assemble import ordered_items_for_booklet
 
@@ -114,54 +217,18 @@ def booklet_questions(exam: PrintExam, kind: str = "A") -> list[dict]:
         if q.scenario_id and q.scenario_id != last_scenario:
             scenario_stem = q.scenario.stem if q.scenario else ""
             last_scenario = q.scenario_id
-        options = []
-        for letter in OPTIONS:
-            key = letter.lower()
-            options.append(
-                {
-                    "letter": letter,
-                    "text": getattr(q, f"option_{key}"),
-                    "image": getattr(q, f"option_{key}_image"),
-                }
-            )
-        figure = sanitize_figure_svg(q.figure_svg) if (q.figure_svg or "").strip() else ""
-        map_uri = ""
-        if q.map_template:
-            try:
-                png = render_map_question(q.map_template, q.map_markers)
-                map_uri = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
-            except Exception:
-                map_uri = ""
-        layout = option_layout(
-            [opt["text"] for opt in options],
-            visual=bool(q.options_are_images),
-        )
         subject_name = q.topic.subject.name
         if subject_name != last_subject:
             local_no = 0
             last_subject = subject_name
         local_no += 1
-        rows.append(
-            {
-                "number": print_no,
-                "item_number": item.number,
-                "display_number": local_no,
-                "question": q,
-                "subject": q.topic.subject.name,
-                "subject_slug": q.topic.subject.slug,
-                "nudge_mm": nudges.get(q.public_id, 0),
-                "topic": q.topic.name,
-                "scenario_stem": scenario_stem,
-                "options": options,
-                "is_visual": q.options_are_images,
-                "option_layout": layout,
-                "compact_options": layout == "row",
-                "table_mode": q.option_table,
-                "figure_svg": figure,
-                "has_image": bool(q.image),
-                "map_uri": map_uri,
-            }
+        row = question_print_row(
+            q, display_number=local_no, scenario_stem=scenario_stem
         )
+        row["number"] = print_no
+        row["item_number"] = item.number
+        row["nudge_mm"] = nudges.get(q.public_id, 0)
+        rows.append(row)
     return rows
 
 

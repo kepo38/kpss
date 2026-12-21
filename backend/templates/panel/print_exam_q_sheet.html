@@ -1,18 +1,37 @@
 <article class="sheet q-sheet" data-float-page="{{ page_key|default:'' }}">
   <header class="q-sheet-head{% if q_start %} is-start{% else %} is-cont{% endif %}">
     {% if q_start %}
-    <span class="q-sheet-rule" aria-hidden="true"></span>
-    <span class="q-sheet-badge">{{ q_banner|default:"DENEME SINAVI" }}</span>
-    <span class="q-sheet-rule" aria-hidden="true"></span>
+    <div class="q-sheet-kicker">
+      <span class="q-sheet-grade-wrap">
+        <span class="q-sheet-grade">{% if cover.grade_banner and cover.grade_banner != "-" %}{{ cover.grade_banner }}{% else %}{{ exam.grade }}. SINIF{% endif %}</span>
+        <svg class="q-sheet-kid" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="7.2" r="3.1" fill="none" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M6.2 19.2c.4-3.4 2.6-5.2 5.8-5.2s5.4 1.8 5.8 5.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M8.4 6.1c.5-1.5 1.8-2.4 3.6-2.4 1.5 0 2.7.7 3.3 1.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span class="q-sheet-kicker-title">MAARİFHOCA AKADEMİ</span>
+      {% if booklet_kind %}<span class="q-sheet-kind">{{ booklet_kind }}</span>{% else %}<span></span>{% endif %}
+    </div>
+    <div class="q-sheet-mast">
+      <span class="q-sheet-rule" aria-hidden="true"></span>
+      <span class="q-sheet-badge">{{ q_banner|default:"DENEME SINAVI" }}</span>
+      <span class="q-sheet-rule" aria-hidden="true"></span>
+    </div>
     {% else %}
-    <span class="q-sheet-rule" aria-hidden="true"></span>
-    <span class="q-sheet-ribbon">{{ q_banner|default:"DENEME SINAVI" }}</span>
+    <div class="q-sheet-mast">
+      <span class="q-sheet-ribbon">{{ q_banner|default:"DENEME SINAVI" }}</span>
+      <span class="q-sheet-rule" aria-hidden="true"></span>
+      {% if booklet_kind %}<span class="q-sheet-kind">{{ booklet_kind }}</span>{% endif %}
+    </div>
     {% endif %}
   </header>
   <div class="booklet-cols" style="--q-rows: {{ q_col_rows|default:4 }}">
+    <span class="q-sheet-copyline">İZİNSİZ KOPYALAMAK KUL HAKKIDIR</span>
     {% for row in page_rows %}
     <section class="q-block" data-table="{{ row.table_mode }}" data-public-id="{{ row.question.public_id }}" data-question-id="{{ row.question.id }}" data-subject-slug="{{ row.subject_slug }}" data-nudge="{{ row.nudge_mm|default:0 }}" style="--q-nudge: {{ row.nudge_mm|default:0 }}mm">
       <div class="q-body">
+        {% include "panel/partials/print_exam_watermark.html" %}
         <span class="q-num">{{ row.display_number|default:row.number }}.</span>
         <div class="q-main">
           {% if row.scenario_stem %}

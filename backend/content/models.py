@@ -2344,6 +2344,10 @@ class PrintExamItem(models.Model):
         verbose_name="Soru",
     )
     number = models.PositiveIntegerField(verbose_name="Soru no")
+    added_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Kitapçığa eklenme",
+    )
 
     class Meta:
         ordering = ["number", "id"]

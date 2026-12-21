@@ -100,14 +100,20 @@ def _score_rules(blob: str, rules: list[tuple[str, int]]) -> int:
 @lru_cache(maxsize=1)
 def _panel_subjects() -> tuple[Subject, ...]:
     return tuple(
-        Subject.objects.filter(is_active=True).order_by("sort_order", "id")
+        Subject.objects.filter(
+            is_active=True, content_bank=Subject.BANK_KPSS
+        ).order_by("sort_order", "id")
     )
 
 
 @lru_cache(maxsize=1)
 def _panel_topics() -> tuple[Topic, ...]:
     return tuple(
-        Topic.objects.filter(is_active=True, subject__is_active=True)
+        Topic.objects.filter(
+            is_active=True,
+            subject__is_active=True,
+            subject__content_bank=Subject.BANK_KPSS,
+        )
         .select_related("subject")
         .order_by("subject__sort_order", "sort_order", "id")
     )

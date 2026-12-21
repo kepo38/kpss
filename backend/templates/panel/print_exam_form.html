@@ -52,35 +52,9 @@
   <label>Süre (dakika)
     <input type="number" name="duration_minutes" min="10" max="180" value="{{ exam.duration_minutes|default:90 }}">
   </label>
-  <label>Yönerge (kapak altı, isteğe bağlı)
+  <label>Yönerge (isteğe bağlı)
     <textarea name="instruction" rows="2">{{ exam.instruction|default:'' }}</textarea>
   </label>
-
-  <details open style="margin:16px 0;">
-    <summary style="cursor:pointer;font-weight:600;">Kapak yazıları</summary>
-    <p class="hint">Tasarım sabit kalır; yalnızca metin değişir. Satırı gizlemek için <code>-</code> yazın. Boş bırakırsanız varsayılan / sınıf-süre doldurulur.</p>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:10px;">
-      {% for f in cover_fields %}
-      <label{% if f.key == 'subjects' %} style="grid-column:1/-1"{% endif %}>{{ f.label }}
-        <input type="text" name="{{ f.name }}" maxlength="{{ f.maxlength }}"
-          value="{{ f.value|default:'' }}">
-      </label>
-      {% endfor %}
-    </div>
-  </details>
-
-  <details style="margin:16px 0;">
-    <summary style="cursor:pointer;font-weight:600;">Arka kapak yazıları</summary>
-    <p class="hint">Basılan arka kapak orijinal afiştir. Karekod optik formdaki sınav adresini taşır.</p>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:10px;">
-      {% for f in back_cover_fields %}
-      <label{% if f.key == 'back_copyright' or f.key == 'back_legal' %} style="grid-column:1/-1"{% endif %}>{{ f.label }}
-        <input type="text" name="{{ f.name }}" maxlength="{{ f.maxlength }}"
-          value="{{ f.value|default:'' }}">
-      </label>
-      {% endfor %}
-    </div>
-  </details>
 
   <p class="hint" style="margin:12px 0 0;">
     <strong>Forma dizilimi:</strong> sayfalar normal A4 ve sırayla (1, 2, 3…) gider.

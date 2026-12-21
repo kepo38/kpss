@@ -1,0 +1,9 @@
+body.q-print-one {
+  margin: 0;
+  padding: 4mm 3mm 6mm;
+  background: #fff;
+}
+
+body.q-print-one .q-block {
+  overflow: visible;
+}

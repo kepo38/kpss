@@ -4,6 +4,7 @@ from io import BytesIO
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
+from django.utils import timezone
 from PIL import Image
 
 from content.models import PrintExam, PrintExamItem, PrintExamScan, Question, Subject, Topic
@@ -177,7 +178,22 @@ class PrintExamFlowTests(TestCase):
         self.assertContains(list_r, "PDF’den soru kırma")
         edit = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/")
         self.assertEqual(edit.status_code, 200)
-        self.assertContains(edit, "Kapak yazıları")
+        self.assertNotContains(edit, "Kapak yazıları")
+        exam.cover = {"grade_banner": "4. SINIF"}
+        exam.save(update_fields=["cover"])
+        kept = self.client.post(
+            f"/panel/fiziki-deneme/{exam.pk}/",
+            {
+                "action": "save",
+                "title": exam.title,
+                "grade": str(exam.grade),
+                "duration_minutes": "90",
+                "question_ids": "pe_q1\npe_q2",
+            },
+        )
+        self.assertEqual(kept.status_code, 302)
+        exam.refresh_from_db()
+        self.assertEqual(exam.cover.get("grade_banner"), "4. SINIF")
         self.assertContains(edit, "Sorular nereden gelsin?")
         self.assertContains(edit, "pe-pick-preview")
         self.assertContains(edit, "pe-book-preview")
@@ -193,7 +209,7 @@ class PrintExamFlowTests(TestCase):
         self.assertContains(b_book, "kitapçık B")
         self.assertContains(edit, "Hepsini otomatik doldur")
         self.assertContains(edit, "Çıktı seçenekleri")
-        self.assertContains(edit, "Arka kapak yazıları")
+        self.assertNotContains(edit, "Arka kapak yazıları")
         self.assertContains(edit, "Forma dizilimi")
         self.assertContains(edit, "En fazla 70")
         self.assertContains(edit, "Baskıya göndermeden önce")
@@ -205,20 +221,40 @@ class PrintExamFlowTests(TestCase):
         self.assertEqual(pool.status_code, 200)
         self.assertContains(pool, "İlkokul soru havuzu")
         self.assertContains(pool, "PDF’den soru kırma")
-        self.assertContains(pool, "Ders seçin")
+        self.assertContains(pool, "Müfredat konuları")
+        self.assertContains(pool, "konu ·")
+        self.assertContains(pool, "2 soru")
+        self.assertContains(pool, "1 denemede kullanıldı")
+        self.assertContains(pool, "Panel deneme")
+        self.assertContains(
+            pool, timezone.localtime(self.q1.created_at).strftime("%d.%m.%Y")
+        )
         filtered = self.client.get(f"/panel/fiziki-deneme/soru/?subject={self.subject.pk}")
         self.assertContains(filtered, "Okuma")
+        self.assertContains(filtered, "Türkçe soruları")
+        self.assertContains(filtered, "1 konu")
+        self.assertContains(filtered, "Soru bir")
+        self.assertContains(filtered, ">Konu</a>")
+        self.assertContains(filtered, ">Soru</a>")
+        self.assertContains(filtered, 'class="pe-pool-block" hidden')
+        topics_tab = self.client.get(
+            f"/panel/fiziki-deneme/soru/?subject={self.subject.pk}&bolum=konu"
+        )
+        self.assertContains(topics_tab, 'class="pe-pool-questions" hidden')
         new_q = self.client.get("/panel/fiziki-deneme/soru/yeni/")
         self.assertEqual(new_q.status_code, 200)
         self.assertContains(new_q, "Soru metni")
         self.assertContains(new_q, "Ders")
         self.assertContains(new_q, "PDF’den soru kırma")
         self.assertContains(new_q, "Din Kültürü")
-        self.assertNotContains(new_q, "name=\"topic_id\"")
+        self.assertContains(new_q, "name=\"topic_id\"")
+        self.assertContains(new_q, "Müfredat konusu")
+        self.assertNotContains(new_q, "Kazanım / alt konu")
         saved = self.client.post(
             "/panel/fiziki-deneme/soru/yeni/",
             {
                 "subject_id": str(self.subject.pk),
+                "topic_id": str(self.topic.pk),
                 "stem": "Yeni ders sorusu metni burada",
                 "option_a": "A şıkkı",
                 "option_b": "B",
@@ -229,11 +265,16 @@ class PrintExamFlowTests(TestCase):
         self.assertEqual(saved.status_code, 302)
         qn = Question.objects.get(stem="Yeni ders sorusu metni burada")
         self.assertEqual(qn.topic.subject_id, self.subject.pk)
+        self.assertEqual(qn.topic_id, self.topic.pk)
         book = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
         self.assertEqual(book.status_code, 200)
         self.assertEqual(book["X-Frame-Options"], "SAMEORIGIN")
         self.assertContains(book, "optical-page")
         self.assertContains(book, "q-sheet-head")
+        self.assertContains(book, "q-watermark")
+        self.assertContains(book, "MAARİF")
+        self.assertContains(book, "HOCA")
+        self.assertContains(book, "print-exam-watermark.js")
         self.assertContains(book, "booklet-cols")
         self.assertContains(book, "q-sheet-badge")
         self.assertContains(book, "TÜRKÇE TESTİ")
@@ -289,7 +330,7 @@ class PrintExamFlowTests(TestCase):
         exam.save(update_fields=["cover"])
         back = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
         self.assertContains(back, "print-exam-back.jpg")
-        self.assertContains(back, parent_scan_url(exam))
+        self.assertContains(back, "/optik/tokentoken12/")
         self.assertContains(back, "4 sayfa")
         self.assertContains(back, "3 mm taşma")
         self.assertContains(back, "numune")
@@ -338,6 +379,87 @@ class PrintExamFlowTests(TestCase):
         self.assertEqual(sol.status_code, 200)
         self.assertContains(sol, "Toplama adımı")
 
+    def test_question_print_preview_is_single_question(self):
+        self.q1.stem = r"KALE $\blacktriangle$ $\bigstar$"
+        self.q1.save(update_fields=["stem"])
+        printed = self.client.get(f"/panel/fiziki-deneme/soru/{self.q1.pk}/baski/")
+        self.assertEqual(printed.status_code, 200)
+        self.assertEqual(printed["X-Frame-Options"], "SAMEORIGIN")
+        self.assertContains(printed, r"\blacktriangle")
+        self.assertContains(printed, "data-math")
+        self.assertNotContains(printed, "q-watermark")
+        self.assertNotContains(printed, "print-exam-watermark.js")
+        self.assertNotContains(printed, "MAARİF")
+        self.assertNotContains(printed, "HOCA")
+        self.assertNotContains(printed, "Soru iki")
+        self.assertNotContains(printed, "Doğru cevap")
+        edit = self.client.get(f"/panel/fiziki-deneme/soru/{self.q1.pk}/")
+        self.assertContains(edit, "Baskı önizleme")
+        self.assertContains(edit, f"/panel/fiziki-deneme/soru/{self.q1.pk}/baski/")
+
+    def test_pool_filters_subject_and_shows_exam_usage(self):
+        mat = Subject.objects.create(
+            slug="ilk-mat-pool",
+            name="Matematik",
+            content_bank=Subject.BANK_ILKOKUL,
+        )
+        mat_topic = Topic.objects.create(subject=mat, slug="ilk-mat-pool-t", name="Sayılar")
+        _question(mat_topic, "pe_mat_pool", "Matematik havuz sorusu", "C")
+        exam = PrintExam.objects.create(
+            public_token="poolusage12",
+            title="Havuz deneme",
+            grade=4,
+        )
+        replace_exam_questions(exam, ["pe_q1"])
+        pool = self.client.get("/panel/fiziki-deneme/soru/")
+        self.assertContains(pool, "Türkçe")
+        self.assertContains(pool, "2 soru")
+        self.assertContains(pool, "Matematik")
+        self.assertContains(pool, "1 soru")
+        self.assertContains(pool, "Matematik havuz sorusu")
+        self.assertContains(pool, "1 denemede kullanıldı")
+        self.assertContains(pool, "Havuz deneme")
+        filtered = self.client.get(f"/panel/fiziki-deneme/soru/?subject={self.subject.pk}")
+        self.assertContains(filtered, "Soru bir")
+        self.assertContains(filtered, "1 denemede kullanıldı")
+        self.assertNotContains(filtered, "Yayında")
+        self.assertNotContains(filtered, "deneem 1 · 1 kez")
+        self.assertNotContains(filtered, "Matematik havuz sorusu")
+        unused = self.client.get(f"/panel/fiziki-deneme/soru/?subject={mat.pk}")
+        self.assertContains(unused, "Matematik havuz sorusu")
+        self.assertNotContains(unused, "Soru bir")
+        self.assertContains(unused, "0 denemede kullanıldı")
+        self.assertNotContains(unused, "Havuz deneme")
+        edit_q = self.client.get(f"/panel/fiziki-deneme/soru/{self.q2.pk}/")
+        self.assertContains(edit_q, "KİTAPÇIĞA EKLE")
+        self.assertContains(edit_q, "Havuz deneme")
+        added = self.client.post(
+            f"/panel/fiziki-deneme/soru/{self.q2.pk}/kitapciga-ekle/",
+            {"exam_id": str(exam.pk)},
+        )
+        self.assertEqual(added.status_code, 302)
+        self.assertTrue(
+            PrintExamItem.objects.filter(exam=exam, question=self.q2).exists()
+        )
+        again = self.client.post(
+            f"/panel/fiziki-deneme/soru/{self.q2.pk}/kitapciga-ekle/",
+            {"exam_id": str(exam.pk)},
+        )
+        self.assertEqual(again.status_code, 302)
+        self.assertEqual(
+            PrintExamItem.objects.filter(exam=exam, question=self.q2).count(),
+            1,
+        )
+        shown = self.client.get(f"/panel/fiziki-deneme/soru/{self.q2.pk}/")
+        self.assertContains(shown, "tarihinde eklenmiş")
+        self.assertNotContains(shown, "Bu kitapçıkta")
+        kept = PrintExamItem.objects.get(exam=exam, question=self.q2).added_at
+        replace_exam_questions(exam, ["pe_q2", "pe_q1"])
+        self.assertEqual(
+            PrintExamItem.objects.get(exam=exam, question=self.q2).added_at,
+            kept,
+        )
+
     def test_topic_rename_and_delete(self):
         pool = self.client.get("/panel/fiziki-deneme/soru/")
         self.assertContains(pool, "Müfredat konuları")
@@ -360,7 +482,7 @@ class PrintExamFlowTests(TestCase):
         self.assertFalse(Topic.objects.filter(pk=topic.pk).exists())
         self.assertFalse(Question.objects.filter(pk=doomed.pk).exists())
         ensure_ilkokul_curriculum()
-        seed = Topic.objects.get(slug="ilk-tr-okuma")
+        seed = Topic.objects.get(slug="ilk-tr-cok-anlam")
         self.client.post(f"/panel/fiziki-deneme/konu/{seed.pk}/sil/")
         seed.refresh_from_db()
         self.assertFalse(seed.is_active)
@@ -568,7 +690,7 @@ class PrintExamAnswerKeyTests(TestCase):
         )
 
         ensure_ilkokul_curriculum()
-        default = Topic.objects.get(slug="ilk-tr-okuma")
+        default = Topic.objects.get(slug="ilk-tr-gercek-mecaz")
         math = match_ilkokul_topic("Matematik", "Kesirlerle işlemler", default)
         self.assertEqual(math.subject.name, "Matematik")
         self.assertIn("Kesir", math.name)

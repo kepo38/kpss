@@ -14,7 +14,7 @@ DEMO_EXAM_TITLE = "4. Sınıf Deneme Sınavı"
 # konu slug, public_id, stem, A–E, doğru, kısa çözüm
 _DEMO: tuple[tuple[str, ...], ...] = (
     (
-        "ilk-tr-okuma",
+        "ilk-tr-ana-dusunce",
         "ilk_demo_tr1",
         "«Güneş doğunca kuşlar öter.» cümlesinde yüklem hangisidir?",
         "Güneş",
@@ -26,7 +26,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Yüklem işi bildiren sözcüktür: öter.",
     ),
     (
-        "ilk-tr-dil",
+        "ilk-tr-ses",
         "ilk_demo_tr2",
         "«Kalem» sözcüğü hangi türdedir?",
         "Fiil",
@@ -38,7 +38,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Kalem varlık adıdır.",
     ),
     (
-        "ilk-tr-yazim",
+        "ilk-tr-noktalama",
         "ilk_demo_tr3",
         "Hangisi büyük harfle yazılır?",
         "ankara",
@@ -50,7 +50,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Ülke adları büyük harfle yazılır.",
     ),
     (
-        "ilk-tr-okuma",
+        "ilk-tr-ana-dusunce",
         "ilk_demo_tr4",
         "«Ali topu arkadaşına verdi.» cümlesinde belirtili nesne hangisidir?",
         "Ali",
@@ -62,7 +62,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Neyin verildiği: topu.",
     ),
     (
-        "ilk-tr-dil",
+        "ilk-tr-ses",
         "ilk_demo_tr5",
         "Hangisi zıt anlamlı çiftidir?",
         "büyük – iri",
@@ -74,7 +74,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Sıcak ve soğuk birbirinin zıddıdır.",
     ),
     (
-        "ilk-tr-okuma",
+        "ilk-tr-ana-dusunce",
         "ilk_demo_tr6",
         "«Kuşlar sabah erkenden ötmeye başladı.» cümlesinde özne hangisidir?",
         "Kuşlar",
@@ -86,7 +86,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "İşi yapan: kuşlar.",
     ),
     (
-        "ilk-tr-dil",
+        "ilk-tr-ses",
         "ilk_demo_tr7",
         "Hangisi özel isimdir?",
         "şehir",
@@ -98,7 +98,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Ankara özel addır.",
     ),
     (
-        "ilk-tr-yazim",
+        "ilk-tr-noktalama",
         "ilk_demo_tr8",
         "Cümle sonunda hangi noktalama işareti kullanılır?",
         "Virgül",
@@ -110,7 +110,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Bildirme cümlesi nokta ile biter.",
     ),
     (
-        "ilk-tr-okuma",
+        "ilk-tr-ana-dusunce",
         "ilk_demo_tr9",
         "«Elif kitap okumayı çok sever.» cümlesinde nesne hangisidir?",
         "Elif",
@@ -122,7 +122,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Okunan şey: kitap.",
     ),
     (
-        "ilk-tr-dil",
+        "ilk-tr-ses",
         "ilk_demo_tr10",
         "Hangisi eş anlamlıdır?",
         "aç – tok",
@@ -134,7 +134,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Yanıt ile cevap aynı anlamdadır.",
     ),
     (
-        "ilk-tr-yazim",
+        "ilk-tr-noktalama",
         "ilk_demo_tr11",
         "Hangisinin yazımı doğrudur?",
         "herkez",
@@ -146,7 +146,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Doğrusu yalnızdır.",
     ),
     (
-        "ilk-tr-okuma",
+        "ilk-tr-ana-dusunce",
         "ilk_demo_tr12",
         "«Yağmur yağınca sokaklar ıslandı.» cümlesinde neden hangisidir?",
         "Yağmur yağınca",
@@ -158,7 +158,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Islanmanın nedeni yağmurun yağmasıdır.",
     ),
     (
-        "ilk-tr-dil",
+        "ilk-tr-ses",
         "ilk_demo_tr13",
         "«Koşmak» sözcüğü hangi türdedir?",
         "İsim",
@@ -170,7 +170,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Koşmak iş bildiren fiildir.",
     ),
     (
-        "ilk-tr-yazim",
+        "ilk-tr-noktalama",
         "ilk_demo_tr14",
         "Soru cümlesinin sonuna hangisi konur?",
         "Nokta",
@@ -182,7 +182,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Soru cümlesi soru işaretiyle biter.",
     ),
     (
-        "ilk-tr-okuma",
+        "ilk-tr-ana-dusunce",
         "ilk_demo_tr15",
         "«Minik kedi süt içti.» cümlesinde niteleyen sözcük hangisidir?",
         "Minik",

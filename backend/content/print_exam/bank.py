@@ -10,9 +10,21 @@ ILKOKUL_CURRICULUM = (
         "Türkçe",
         10,
         (
-            ("ilk-tr-okuma", "Okuma"),
-            ("ilk-tr-dil", "Dil bilgisi"),
-            ("ilk-tr-yazim", "Yazım ve noktalama"),
+            ("ilk-tr-gercek-mecaz", "Gerçek ve Mecaz Anlamlı Sözcükler"),
+            ("ilk-tr-cok-anlam", "Sözcükte Çok Anlamlılık"),
+            ("ilk-tr-atasozu", "Atasözleri ve Deyimler (Metin Yorumlama)"),
+            ("ilk-tr-amac-neden", "Amaç-Sonuç ve Neden-Sonuç Cümleleri"),
+            ("ilk-tr-oznel-nesnel", "Öznel ve Nesnel Yargılar"),
+            ("ilk-tr-ana-dusunce", "Paragrafta Ana Düşünce"),
+            ("ilk-tr-akis", "Paragrafta Anlam Bütünlüğü (Akışı Bozan Cümle)"),
+            ("ilk-tr-metinler-arasi", "Metinler Arası Karşılaştırma ve Çıkarım"),
+            ("ilk-tr-grafik", "Grafik ve Tablo Okuma"),
+            ("ilk-tr-sozel-mantik", "Sözel Mantık ve Sıralama"),
+            ("ilk-tr-gorsel-sifre", "Görsel Şifre ve Akıl Yürütme"),
+            ("ilk-tr-yazim-kurallari", "Yazım Kuralları (Özel İsimlerin Yazımı)"),
+            ("ilk-tr-de-ki", 'Bağlaç ve Ek Olan "de / ki"nin Yazımı'),
+            ("ilk-tr-noktalama", "Noktalama İşaretleri"),
+            ("ilk-tr-ses", "Ses Bilgisi (Ünlü Düşmesi / Ünsüz Yumuşaması)"),
         ),
     ),
     (
@@ -104,7 +116,7 @@ def ensure_ilkokul_curriculum() -> int:
             subject.content_bank = Subject.BANK_ILKOKUL
             subject.save(update_fields=["content_bank"])
         for t_i, (t_slug, t_name) in enumerate(topics):
-            _, t_was = Topic.objects.get_or_create(
+            topic, t_was = Topic.objects.get_or_create(
                 subject=subject,
                 slug=t_slug,
                 defaults={
@@ -115,4 +127,39 @@ def ensure_ilkokul_curriculum() -> int:
             )
             if t_was:
                 created += 1
+            elif subject.slug == "ilk-turkce" and topic.is_active:
+                fields = []
+                if topic.name != t_name:
+                    topic.name = t_name
+                    fields.append("name")
+                if topic.sort_order != t_i:
+                    topic.sort_order = t_i
+                    fields.append("sort_order")
+                if fields:
+                    topic.save(update_fields=fields)
+        if subject.slug == "ilk-turkce":
+            _retire_old_turkce_topics(subject, {slug for slug, _name in topics})
     return created
+
+
+_TURKCE_TOPIC_MOVE = {
+    "ilk-tr-okuma": "ilk-tr-cok-anlam",
+    "ilk-tr-dil": "ilk-tr-ses",
+    "ilk-tr-yazim": "ilk-tr-noktalama",
+}
+
+
+def _retire_old_turkce_topics(subject: Subject, keep_slugs: set[str]) -> None:
+    fallback = Topic.objects.filter(
+        subject=subject, slug="ilk-tr-cok-anlam", is_active=True
+    ).first()
+    if fallback is None:
+        return
+    for topic in Topic.objects.filter(subject=subject).exclude(slug__in=keep_slugs):
+        dest = Topic.objects.filter(
+            subject=subject,
+            slug=_TURKCE_TOPIC_MOVE.get(topic.slug, fallback.slug),
+            is_active=True,
+        ).first() or fallback
+        topic.questions.update(topic=dest)
+        topic.delete()

@@ -31,7 +31,7 @@ from .booklet import (
     parent_scan_url,
 )
 from .constants import DEFAULT_DURATION_MINUTES, GRADE_CHOICES, MAX_QUESTIONS
-from .cover import back_cover_form_rows, cover_form_rows, cover_from_post, resolved_cover
+from .cover import resolved_cover
 from .cover_art import render_cover_image
 from .float_images import floats_by_page
 from .print_options import print_options_from_post, resolved_print_options
@@ -72,7 +72,6 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
     except (TypeError, ValueError):
         obj.duration_minutes = DEFAULT_DURATION_MINUTES
     obj.instruction = (request.POST.get("instruction") or "").strip()
-    obj.cover = cover_from_post(request.POST)
     if request.POST.get("print_options_present") == "1":
         previous = obj.print_options if isinstance(obj.print_options, dict) else {}
         obj.print_options = print_options_from_post(request.POST)
@@ -171,8 +170,6 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             "print_options": resolved_print_options(exam),
             "scan_url": parent_scan_url(exam, request) if exam and exam.pk else "",
             "scans": exam.scans.all()[:40] if exam and exam.pk else [],
-            "cover_fields": cover_form_rows(exam),
-            "back_cover_fields": back_cover_form_rows(exam),
             "answer_key_text": compact_answer_key(
                 exam.answer_key if exam and exam.pk else {},
                 exam.question_count if exam and exam.pk else 0,

@@ -43,7 +43,7 @@ def pending_telegram_questions_qs() -> QuerySet[Question]:
     qs = Question.objects.filter(
         submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
         is_published=False,
-    )
+    ).exclude(topic__subject__content_bank="ilkokul")
     hold = telegram_solution_hold_question_ids()
     if hold:
         qs = qs.exclude(pk__in=hold)

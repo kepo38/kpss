@@ -12,6 +12,17 @@ from content.ocr_ingest import _option_is_corrupt, finalize_ocr_options_for_pane
 
 
 class OcrOptionCorruptTests(SimpleTestCase):
+    def test_symbol_run_options_not_corrupt(self):
+        opt = r"$\blacktriangle$ $\bigstar$ $\blacksquare$ $\bullet$ $\blacklozenge$"
+        self.assertFalse(_option_is_corrupt(opt))
+        stem, opts, corrupt = finalize_ocr_options_for_panel(
+            "KALEM şifresi",
+            {"A": opt, "B": opt, "C": opt, "D": opt, "E": ""},
+        )
+        self.assertFalse(corrupt)
+        self.assertEqual(opts["A"], opt)
+        self.assertIn("KALEM", stem)
+
     def test_latex_fraction_options_not_corrupt(self):
         for opt in (
             r"$\frac{58}{15}$",

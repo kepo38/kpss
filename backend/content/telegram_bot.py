@@ -21,7 +21,7 @@ from django.conf import settings
 
 from django.db import IntegrityError
 
-from .models import Question, TelegramBotSession, Topic
+from .models import Question, Subject, TelegramBotSession, Topic
 from .ocr_ingest import ingest_question_from_image
 from .osym_archive import parse_telegram_caption_archive_label
 from .panel_context import pending_telegram_question_count
@@ -937,7 +937,11 @@ def _parse_photo_caption(caption: str) -> tuple[str, str, bool, str]:
 def _resolve_topic(topic_slug: str = "") -> Topic | None:
     slug = (topic_slug or "").strip()
     if slug:
-        topic = Topic.objects.filter(slug=slug, is_active=True).select_related(
+        topic = Topic.objects.filter(
+            slug=slug,
+            is_active=True,
+            subject__content_bank=Subject.BANK_KPSS,
+        ).select_related(
             "subject"
         ).first()
         if topic:
@@ -945,8 +949,15 @@ def _resolve_topic(topic_slug: str = "") -> Topic | None:
         return None
     default_slug = getattr(settings, "TELEGRAM_DEFAULT_TOPIC_SLUG", "") or ""
     if default_slug:
-        return Topic.objects.filter(slug=default_slug, is_active=True).first()
-    return Topic.objects.filter(is_active=True).order_by(
+        return Topic.objects.filter(
+            slug=default_slug,
+            is_active=True,
+            subject__content_bank=Subject.BANK_KPSS,
+        ).first()
+    return Topic.objects.filter(
+        is_active=True,
+        subject__content_bank=Subject.BANK_KPSS,
+    ).order_by(
         "subject__sort_order", "sort_order", "id"
     ).first()
 
@@ -1086,6 +1097,8 @@ def _help_text() -> str:
         f"(örn. {default_slug}).\n"
         "• Hayır = çözüm yok, OCR bitince panele düşer.\n"
         "• Konu yazmazsanız ders/konu fotoğraftan otomatik algılanır.\n"
+        "• İlkokul sorusu: alt yazıya yalnızca ilkokul yazın — "
+        "ders ve konu otomatik seçilir, soru ilkokul havuzuna düşer.\n"
         "• PC kapalıyken fotoğraf + çözüm yine kuyruğa girer; "
         "WATCH açılınca OCR bağlar.\n"
         "• Eve gelince TELEGRAM-WATCH.bat açık tutun (sürekli dinler).\n"
@@ -1294,6 +1307,10 @@ def _build_ingest_success_html(
         lines.append(
             f"<b>Soru hazırlandı.</b>  <i>⏱ {duration}</i>"
         )
+    elif topic.subject.content_bank == "ilkokul":
+        lines.append(
+            f"<b>Soru ilkokul havuzuna alındı.</b>  <i>⏱ {duration}</i>"
+        )
     else:
         lines.append(
             f"<b>Soru alındı — onay bekliyor.</b>  <i>⏱ {duration}</i>"
@@ -1366,6 +1383,8 @@ def _build_ingest_success_plain(
         lines.append("(Eski fotoğraf iletildi — işlendi.)")
     if include_solution_prompt:
         lines.append(f"Soru hazırlandı.  ⏱ {duration}")
+    elif topic.subject.content_bank == "ilkokul":
+        lines.append(f"Soru ilkokul havuzuna alındı.  ⏱ {duration}")
     else:
         lines.append(f"Soru alındı — onay bekliyor.  ⏱ {duration}")
     lines.append(f"Konu: {topic.subject.name} · {topic.name}")
@@ -1470,6 +1489,7 @@ def _ingest_photo_worker(
     forwarded: bool,
     skip_duplicate_public_id: str = "",
     archive_label: str = "",
+    ilkokul: bool = False,
 ) -> HandleOutcome:
     processing_key = _processing_key(int(chat_id), message_id)
     try:
@@ -1534,6 +1554,14 @@ def _ingest_photo_worker(
                 )
                 return "error"
 
+            if ilkokul and result.question:
+                from .print_exam.telegram_ingest import (
+                    place_telegram_question_in_ilkokul,
+                )
+
+                result.question = place_telegram_question_in_ilkokul(result.question)
+                result.topic_auto_detected = True
+
             if archive_label and result.question:
                 from .osym_archive import resolve_to_catalog_key
                 from .osym_cikmis import normalize_osym_cikmis_label
@@ -1559,10 +1587,7 @@ def _ingest_photo_worker(
                         ]
                     )
 
-            pending = Question.objects.filter(
-                submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
-                is_published=False,
-            ).count()
+            pending = pending_telegram_question_count()
             elapsed = time.perf_counter() - started
             assigned_topic = result.question.topic
 
@@ -1591,6 +1616,12 @@ def _ingest_photo_worker(
                     )
                 else:
                     include_prompt = intake.include_solution_prompt
+                if ilkokul and not include_prompt:
+                    from .print_exam.telegram_ingest import (
+                        publish_ilkokul_telegram_question,
+                    )
+
+                    publish_ilkokul_telegram_question(result.question)
                 if include_prompt:
                     try:
                         start_solution_prompt(
@@ -1630,6 +1661,12 @@ def _ingest_photo_worker(
                 elif result.question.solution_image:
                     _maybe_send_geometry_solution_photo(int(chat_id), result.question)
             else:
+                if ilkokul:
+                    from .print_exam.telegram_ingest import (
+                        publish_ilkokul_telegram_question,
+                    )
+
+                    publish_ilkokul_telegram_question(result.question)
                 duplicate = result.duplicate
                 if (
                     duplicate is not None
@@ -1670,10 +1707,22 @@ def _process_photo_message(message: dict[str, Any], chat_id: int) -> HandleOutco
 
     file_id, file_unique_id = extracted
     caption = (message.get("caption") or "").strip()
+    from .print_exam.telegram_ingest import (
+        default_ilkokul_topic,
+        split_ilkokul_caption,
+    )
+
+    ilkokul, caption = split_ilkokul_caption(caption)
     topic_slug, caption_solution, explicit_topic, archive_label = _parse_photo_caption(
         caption
     )
-    topic = _resolve_topic(topic_slug)
+    if ilkokul:
+        topic = default_ilkokul_topic()
+        explicit_topic = False
+        archive_label = ""
+        topic_slug = ""
+    else:
+        topic = _resolve_topic(topic_slug)
     if topic is None:
         if topic_slug:
             send_message(
@@ -1792,6 +1841,7 @@ def _process_photo_message(message: dict[str, Any], chat_id: int) -> HandleOutco
             forwarded=forwarded,
             skip_duplicate_public_id=skip_duplicate_public_id,
             archive_label=archive_label,
+            ilkokul=ilkokul,
         )
     )
     if worker_outcome in (

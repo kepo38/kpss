@@ -1,5 +1,7 @@
 {% extends "panel/base.html" %}
+{% load static %}
 {% block content %}
+<link rel="stylesheet" href="{% static 'panel/print-exam-pool.css' %}?v=4">
 <div class="crumb">
   <a href="{% url 'panel_print_exam_list' %}">İlkokul fiziki deneme</a> / Soru havuzu
 </div>
@@ -17,71 +19,104 @@
 
 {% include "panel/partials/print_exam_pdf_ingest.html" %}
 
-<section style="margin:16px 0 28px;">
-  <h2 style="font-size:1.15rem;margin:0 0 8px;">Müfredat konuları</h2>
-  <form method="get" style="max-width:360px;margin:0 0 12px;">
-    <label>Ders
-      <select name="subject" onchange="this.form.submit()">
-        <option value="">Ders seçin…</option>
-        {% for s in subjects %}
-        <option value="{{ s.id }}" {% if selected_subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
-        {% endfor %}
-      </select>
-    </label>
-  </form>
+<section class="pe-pool-filter">
+  <p class="pe-pool-kicker">Ders</p>
+  <div class="pe-pool-counts" aria-label="Ders konu ve soru sayıları">
+    <a href="{% url 'panel_print_exam_questions' %}" class="{% if not selected_subject_id %}is-on{% endif %}">
+      <strong>Tümü</strong>
+      <span>{{ subjects|length }} ders</span>
+    </a>
+    {% for s in subjects %}
+    <a href="?subject={{ s.id }}" class="{% if selected_subject_id == s.id %}is-on{% endif %}">
+      <strong>{{ s.name }}</strong>
+      <span>{{ s.topic_n }} konu · {{ s.question_n }} soru</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+{% if selected_subject_id %}
+<div class="pe-pool-tabs" role="tablist" aria-label="Konu ve soru">
+  <a href="?subject={{ selected_subject_id }}&amp;bolum=konu" class="{% if pool_bolum == 'konu' %}is-on{% endif %}" role="tab" aria-selected="{% if pool_bolum == 'konu' %}true{% else %}false{% endif %}">Konu</a>
+  <a href="?subject={{ selected_subject_id }}" class="{% if pool_bolum != 'konu' %}is-on{% endif %}" role="tab" aria-selected="{% if pool_bolum != 'konu' %}true{% else %}false{% endif %}">Soru</a>
+</div>
+{% endif %}
+
+<section class="pe-pool-block"{% if selected_subject_id and pool_bolum != 'konu' %} hidden{% endif %}>
+  <div class="pe-pool-head">
+    <h2>Müfredat konuları</h2>
+    {% if selected_subject %}
+    <p>{{ selected_subject.name }} · {{ topics|length }} konu</p>
+    {% endif %}
+  </div>
 
   {% if selected_subject_id %}
-  <form method="post" action="{% url 'panel_print_exam_topic_new' %}"
-    style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px;">
+  <form class="pe-pool-add" method="post" action="{% url 'panel_print_exam_topic_new' %}">
     {% csrf_token %}
     <input type="hidden" name="subject_id" value="{{ selected_subject_id }}">
-    <input type="text" name="name" required maxlength="160" placeholder="Yeni konu adı"
-      style="flex:1;min-width:200px;width:auto;">
+    <input type="text" name="name" required maxlength="160" placeholder="Yeni konu adı">
     <button class="btn btn-ghost" type="submit">Konu ekle</button>
   </form>
   <div class="list">
     {% for t in topics %}
-    <div class="row" style="align-items:center;gap:10px;">
-      <form method="post" action="{% url 'panel_print_exam_topic_edit' t.id %}"
-        style="display:flex;flex:1;gap:8px;align-items:center;margin:0;min-width:0;">
+    <div class="row pe-pool-topic">
+      <form method="post" action="{% url 'panel_print_exam_topic_edit' t.id %}">
         {% csrf_token %}
         <input type="hidden" name="subject_id" value="{{ selected_subject_id }}">
         <input type="text" name="name" required maxlength="160" value="{{ t.name }}"
-          style="flex:1;min-width:0;width:auto;" aria-label="Konu adı">
+          aria-label="Konu adı">
         <button class="btn btn-ghost" type="submit">Kaydet</button>
       </form>
       <form method="post" action="{% url 'panel_print_exam_topic_delete' t.id %}"
-        onsubmit="return confirm('«{{ t.name|escapejs }}» silinsin mi?{% if t.question_n %} {{ t.question_n }} soru da silinir.{% endif %}');"
-        style="margin:0;">
+        onsubmit="return confirm('«{{ t.name|escapejs }}» silinsin mi?{% if t.question_n %} {{ t.question_n }} soru da silinir.{% endif %}');">
         {% csrf_token %}
         <button class="btn btn-ghost" type="submit">Sil</button>
       </form>
-      <span class="hint" style="white-space:nowrap;">{{ t.question_n }} soru</span>
+      <span class="pe-pool-topic-n">{{ t.question_n }} soru</span>
     </div>
     {% empty %}
     <div class="empty">Bu derste konu yok. Yukarıdan ekleyin.</div>
     {% endfor %}
   </div>
   {% else %}
-  <p class="hint">Ders seçin; o dersin tüm konuları gelir. Adını değiştirebilir veya silebilirsiniz.</p>
+  <p class="hint">Ders seçin; o dersin konuları burada, soruları altta açılır.</p>
   {% endif %}
 </section>
 
+<section class="pe-pool-questions"{% if selected_subject_id and pool_bolum == 'konu' %} hidden{% endif %}>
+  <div class="pe-pool-head">
+    <h2>{% if selected_subject %}{{ selected_subject.name }} soruları{% else %}Tüm sorular{% endif %}</h2>
+    <p>{{ question_count }} soru</p>
+  </div>
 <div class="list">
   {% for q in questions %}
-  <div class="row" style="align-items:flex-start;flex-wrap:wrap;gap:10px;">
-    <div class="name" style="flex:1;min-width:260px;">
+  <div class="row pe-pool-row">
+    <div class="name">
       <a href="{% url 'panel_print_exam_question_edit' q.id %}"><strong>{{ q.stem|truncatechars:90 }}</strong></a>
       <div class="hint">
         {{ q.topic.subject.name }} · {{ q.topic.name }}
         · <code>{{ q.public_id }}</code>
-        {% if q.is_published %}<span class="badge on">Yayında</span>{% else %}<span class="badge off">Taslak</span>{% endif %}
+        {% if q.is_published %}
+        <span class="badge on pe-pool-use" tabindex="0">{{ q.exam_use_total }} denemede kullanıldı
+          <span class="pe-pool-use-tip">
+            {% for use in q.exam_uses %}
+            <span>{{ use.title }}</span>
+            {% empty %}
+            <span>Henüz denemede kullanılmadı</span>
+            {% endfor %}
+          </span>
+        </span>
+        {% else %}<span class="badge off">Taslak</span>{% endif %}
       </div>
+    </div>
+    <div class="pe-pool-meta">
+      <time datetime="{{ q.created_at|date:'Y-m-d' }}">{{ q.created_at|date:"d.m.Y" }}</time>
     </div>
     <a class="btn btn-ghost" href="{% url 'panel_print_exam_question_edit' q.id %}">Düzenle</a>
   </div>
   {% empty %}
-  <div class="empty">Havuz boş. <a href="{% url 'panel_print_exam_question_new' %}">İlk soruyu yazın</a>.</div>
+  <div class="empty">{% if selected_subject %}Bu derste soru yok.{% else %}Havuz boş.{% endif %} <a href="{% url 'panel_print_exam_question_new' %}">İlk soruyu yazın</a>.</div>
   {% endfor %}
 </div>
+</section>
 {% endblock %}

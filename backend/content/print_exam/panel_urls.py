@@ -36,9 +36,19 @@ urlpatterns = [
         name="panel_print_exam_question_preview",
     ),
     path(
+        "fiziki-deneme/soru/<int:question_id>/baski/",
+        question_views.panel_print_exam_question_print,
+        name="panel_print_exam_question_print",
+    ),
+    path(
         "fiziki-deneme/soru/<int:question_id>/sil/",
         question_views.panel_print_exam_question_delete,
         name="panel_print_exam_question_delete",
+    ),
+    path(
+        "fiziki-deneme/soru/<int:question_id>/kitapciga-ekle/",
+        question_views.panel_print_exam_question_add_to_exam,
+        name="panel_print_exam_question_add_to_exam",
     ),
     path(
         "fiziki-deneme/konu/yeni/",

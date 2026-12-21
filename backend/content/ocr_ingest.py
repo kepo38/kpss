@@ -117,6 +117,7 @@ _LATEX_OPTION_RE = re.compile(
     r"(?:^\$[^$]+\$$|^\$\$[\s\S]+\$\$|\\(?:frac|dfrac|tfrac|sqrt|cdot|times|left|right)\b)",
     re.IGNORECASE,
 )
+_LATEX_SYMBOL_RUN_RE = re.compile(r"^(?:\$[^$\n]+\$\s*)+$")
 
 
 def _looks_like_valid_latex_option(val: str) -> bool:
@@ -124,7 +125,10 @@ def _looks_like_valid_latex_option(val: str) -> bool:
     s = (val or "").strip()
     if not s:
         return False
-    return bool(_LATEX_OPTION_RE.search(s))
+    if _LATEX_OPTION_RE.search(s):
+        return True
+    # $\\blacktriangle$ $\\bigstar$ gibi sembol dizisi ters eğik çizgi yüzünden çöp sayılmasın.
+    return bool(_LATEX_SYMBOL_RUN_RE.match(s) and "\\" in s)
 
 
 def _option_is_label_only(val: str) -> bool:

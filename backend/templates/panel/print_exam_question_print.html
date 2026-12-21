@@ -1,0 +1,53 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Baskı · soru</title>
+  <link rel="stylesheet" href="{% static 'panel/print-exam-booklet.css' %}?v=28">
+  <link rel="stylesheet" href="{% static 'panel/option-table.css' %}?v=5">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-question-print.css' %}?v=1">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="{% static 'panel/math-render.js' %}?v=40"></script>
+  <script defer src="{% static 'panel/option-table.js' %}?v=5"></script>
+  <script defer src="{% static 'panel/print-exam-booklet.js' %}?v=2"></script>
+</head>
+<body class="q-print-one">
+  <section class="q-block" data-table="{{ row.table_mode }}">
+    <div class="q-body">
+      <span class="q-num">{{ row.display_number }}.</span>
+      <div class="q-main">
+        {% if row.scenario_stem %}
+        <div class="q-scenario" data-math data-raw="{{ row.scenario_stem|escape }}">{{ row.scenario_stem }}</div>
+        {% endif %}
+        {% if row.question.stem_image_position == "above" and row.has_image %}
+        <div class="q-image"><img src="{{ row.question.image.url }}" alt=""></div>
+        {% endif %}
+        <div class="q-stem" data-math data-raw="{{ row.question.stem|escape }}">{{ row.question.stem }}</div>
+        {% if row.question.stem_image_position != "above" and row.has_image %}
+        <div class="q-image"><img src="{{ row.question.image.url }}" alt=""></div>
+        {% endif %}
+        {% if row.figure_svg %}
+        <div class="q-figure">{{ row.figure_svg|safe }}</div>
+        {% endif %}
+        {% if row.map_uri %}
+        <div class="q-map"><img src="{{ row.map_uri }}" alt=""></div>
+        {% endif %}
+        <ul class="q-options is-{{ row.option_layout|default:'stack' }}">
+          {% for opt in row.options %}
+          <li>
+            <span class="let">{{ opt.letter }})</span>
+            {% if row.is_visual and opt.image %}
+            <img src="{{ opt.image.url }}" alt="{{ opt.letter }}">
+            {% else %}
+            <span class="opt-text" data-math data-raw="{{ opt.text|escape }}">{{ opt.text }}</span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </section>
+</body>
+</html>
