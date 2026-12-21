@@ -297,6 +297,7 @@ urlpatterns = [
         name="panel_exam_pack_delete",
     ),
     path("", include("content.tg_exam.panel_urls")),
+    path("", include("content.print_exam.panel_urls")),
     path(
         "osym-cikmis/",
         panel_osym_archive_views.panel_osym_archive,

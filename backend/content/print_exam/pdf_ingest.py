@@ -1,0 +1,387 @@
+"""İlkokul PDF/görsel → soru kırımı. KPSS OCR prompt’una dokunmaz."""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from typing import Any
+
+from content.models import PrintExam, Question, Subject, Topic
+from content.ocr_gemini import (
+    _model_candidates,
+    _post_gemini_model_with_retries,
+    gemini_configured,
+    is_gemini_quota_error,
+)
+
+from .bank import ILKOKUL_CURRICULUM, ensure_ilkokul_curriculum
+from .booklet import replace_exam_questions
+from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
+from .pdf_pages import gemini_blobs
+
+_ILKOKUL_PDF_PROMPT = """Bu dosya ilkokul (1–4. sınıf) çoktan seçmeli deneme / föy sayfasıdır.
+Görev: görünen her soruyu JSON olarak ayır (kır). Soruyu ÇÖZME.
+
+Kurallar:
+- Türkçe karakterleri doğru yaz.
+- Matematik varsa LaTeX $...$ kullan.
+- Doğru şık yalnızca sayfada açıkça yazılıysa doldur; yoksa dogru boş kalsın.
+- Cevap uydurma. Kapak, yönerge, reklam metnini soru sayma.
+- DERS TARAMASI ZORUNLU: sayfa üstü / sütun başlığı / şerit (TÜRKÇE, MATEMATİK, FEN BİLİMLERİ, SOSYAL BİLGİLER, DİN KÜLTÜRÜ, İNGİLİZCE) değişene kadar sonraki sorular o derse aittir. Her soruda ders doldur; hepsini Türkçe yazma.
+
+JSON:
+{"sorular":[{"ders":"Türkçe","konu":"Okuma","soru_metni":"...","A":"...","B":"...","C":"...","D":"...","E":"...","dogru":""}]}
+
+Ders adları yalnızca: Türkçe, Matematik, Fen Bilimleri, Sosyal Bilgiler, Din Kültürü, İngilizce.
+"""
+
+# Uzun ipuçları önce — kısa «mat» yanlış derse düşmesin.
+_DERS_HINTS = (
+    (
+        "Matematik",
+        (
+            "matematik",
+            "kesir",
+            "geometri",
+            "dogalsayi",
+            "carpma",
+            "bolme",
+            "toplama",
+            "cikarma",
+            "aci",
+            "cevre",
+            "alan",
+            "hacim",
+            "olcme",
+            "oruntu",
+            "ritmik",
+            "grafik",
+        ),
+    ),
+    (
+        "Fen Bilimleri",
+        (
+            "fenbilimleri",
+            "maddeyi",
+            "canlilar",
+            "dunya",
+            "evren",
+            "kuvvet",
+            "enerji",
+            "elektrik",
+            "isitisi",
+        ),
+    ),
+    (
+        "Sosyal Bilgiler",
+        (
+            "sosyalbilgiler",
+            "millimucadele",
+            "milli mucadele",
+            "vatandas",
+            "cografya",
+            "ataturk",
+        ),
+    ),
+    (
+        "Din Kültürü",
+        ("dinkulturu", "peygamber", "ibadet", "inanc", "namaz", "kuran", "ahlak"),
+    ),
+    ("İngilizce", ("ingilizce", "english", "vocabulary", "complete the")),
+    (
+        "Türkçe",
+        ("turkce", "paragraf", "dilbilgisi", "noktalama", "yazim", "fiil", "sifat"),
+    ),
+)
+
+
+def _curriculum_prompt() -> str:
+    ensure_ilkokul_curriculum()
+    lines = []
+    subjects = Subject.objects.filter(
+        content_bank=Subject.BANK_ILKOKUL, is_active=True
+    ).prefetch_related("topics")
+    for subj in subjects:
+        topic_names = ", ".join(t.name for t in subj.topics.all() if t.is_active)
+        lines.append(f"- {subj.name}: {topic_names}")
+    if not lines:
+        for _slug, name, _order, topics in ILKOKUL_CURRICULUM:
+            lines.append(f"- {name}: {', '.join(t[1] for t in topics)}")
+    return (
+        _ILKOKUL_PDF_PROMPT
+        + "\nAktif müfredat (ders: konular). konu alanına bunlardan birini yaz:\n"
+        + "\n".join(lines)
+    )
+
+
+def _loads_payload(raw: str) -> Any:
+    text = (raw or "").strip()
+    if not text:
+        return {}
+    fence = re.search(r"```(?:json)?\s*([\[{].*)\s*```", text, re.DOTALL)
+    if fence:
+        text = fence.group(1)
+    brace = text.find("{")
+    bracket = text.find("[")
+    if brace >= 0 and (bracket < 0 or brace < bracket):
+        end = text.rfind("}")
+        if end > brace:
+            text = text[brace : end + 1]
+    elif bracket >= 0:
+        end = text.rfind("]")
+        if end > bracket:
+            text = text[bracket : end + 1]
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+
+
+def parse_extracted_questions(raw: str) -> list[dict]:
+    data = _loads_payload(raw)
+    rows: list = []
+    if isinstance(data, list):
+        rows = data
+    elif isinstance(data, dict):
+        for key in ("sorular", "questions", "items"):
+            val = data.get(key)
+            if isinstance(val, list):
+                rows = val
+                break
+        if not rows and (data.get("soru_metni") or data.get("stem")):
+            rows = [data]
+    out: list[dict] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        stem = str(row.get("soru_metni") or row.get("stem") or "").strip()
+        if len(stem) < 8:
+            continue
+        opts = {}
+        for letter in OPTIONS:
+            opts[letter] = str(
+                row.get(letter)
+                or row.get(letter.lower())
+                or row.get(f"option_{letter.lower()}")
+                or ""
+            ).strip()[:500]
+        if not opts["A"]:
+            continue
+        dogru = str(row.get("dogru") or row.get("dogru_cevap") or row.get("correct") or "").strip().upper()
+        if dogru not in OPTION_SET:
+            dogru = ""
+        out.append(
+            {
+                "stem": stem[:8000],
+                "ders": str(row.get("ders") or row.get("subject") or "").strip(),
+                "konu": str(row.get("konu") or row.get("topic") or "").strip(),
+                "options": opts,
+                "dogru": dogru,
+            }
+        )
+        if len(out) >= MAX_QUESTIONS:
+            break
+    return out
+
+
+def _fold(s: str) -> str:
+    table = str.maketrans("çğıöşüâîû", "cgiosuaiu")
+    return (s or "").strip().lower().translate(table).replace(" ", "")
+
+
+def infer_ders(text: str) -> str:
+    """Soru metni / başlıktan ders adı. Kısa ipucu yok."""
+    blob = _fold(text)
+    if not blob:
+        return ""
+    for ders, keys in _DERS_HINTS:
+        for key in keys:
+            k = _fold(key)
+            if len(k) >= 4 and k in blob:
+                return ders
+    return ""
+
+
+def resolve_scan_fields(
+    row: dict,
+    last_ders: str = "",
+    last_konu: str = "",
+) -> tuple[str, str]:
+    """Gemini boş bıraktıysa bir önceki ders başlığını ve metin taramasını kullan."""
+    ders = str(row.get("ders") or "").strip() or last_ders
+    konu = str(row.get("konu") or "").strip() or last_konu
+    if not ders:
+        ders = infer_ders(" ".join((konu, str(row.get("stem") or ""))))
+    return ders, konu
+
+
+def _topic_name_hit(konu: str, topic_name: str) -> bool:
+    kfold = _fold(konu)
+    tf = _fold(topic_name)
+    if not kfold or not tf:
+        return False
+    if kfold == tf:
+        return True
+    return len(kfold) >= 4 and (kfold in tf or tf in kfold)
+
+
+def _match_subject(ders: str, subjects: list[Subject]) -> Subject | None:
+    dfold = _fold(ders)
+    if not dfold:
+        return None
+    for subj in subjects:
+        aliases = {_fold(subj.name), _fold((subj.slug or "").replace("ilk-", ""))}
+        aliases.update(a.replace("-", "") for a in list(aliases))
+        if any(
+            dfold == a or (len(dfold) >= 4 and (dfold in a or a in dfold))
+            for a in aliases
+            if len(a) >= 3
+        ):
+            return subj
+    inferred = infer_ders(ders)
+    if inferred:
+        inf = _fold(inferred)
+        for subj in subjects:
+            if inf == _fold(subj.name) or inf in _fold(subj.name):
+                return subj
+    return None
+
+
+def match_ilkokul_topic(
+    ders: str,
+    konu: str,
+    default: Topic | None,
+    stem: str = "",
+) -> Topic | None:
+    ensure_ilkokul_curriculum()
+    subjects = list(
+        Subject.objects.filter(
+            content_bank=Subject.BANK_ILKOKUL, is_active=True
+        ).prefetch_related("topics")
+    )
+    all_topics = [t for s in subjects for t in s.topics.all() if t.is_active]
+    if konu:
+        for t in all_topics:
+            if _topic_name_hit(konu, t.name):
+                return t
+    picked = _match_subject(ders, subjects)
+    if picked is None:
+        guessed = infer_ders(" ".join((ders, konu, stem)))
+        picked = _match_subject(guessed, subjects)
+    if picked is None and default is not None:
+        picked = default.subject
+    if picked is None:
+        return default
+    topics = [t for t in picked.topics.all() if t.is_active]
+    if konu:
+        for t in topics:
+            if _topic_name_hit(konu, t.name):
+                return t
+    if stem:
+        hit = infer_ders(stem)
+        if hit and _fold(hit) == _fold(picked.name):
+            for t in topics:
+                if _topic_name_hit(stem, t.name):
+                    return t
+    return topics[0] if topics else default
+
+
+def save_extracted_questions(
+    rows: list[dict],
+    *,
+    default_topic: Topic | None,
+    exam: PrintExam | None = None,
+) -> list[Question]:
+    created: list[Question] = []
+    last_ders = ""
+    last_konu = ""
+    for row in rows[:MAX_QUESTIONS]:
+        ders, konu = resolve_scan_fields(row, last_ders, last_konu)
+        if ders:
+            last_ders = ders
+        if konu:
+            last_konu = konu
+        topic = match_ilkokul_topic(
+            ders, konu, default_topic, stem=str(row.get("stem") or "")
+        )
+        if topic is None:
+            continue
+        opts = row.get("options") or {}
+        q = Question(
+            public_id=f"ilk_{uuid.uuid4().hex[:10]}",
+            topic=topic,
+            stem=row["stem"],
+            option_a=opts.get("A") or "",
+            option_b=opts.get("B") or "",
+            option_c=opts.get("C") or "",
+            option_d=opts.get("D") or "",
+            option_e="",
+            correct_option=row.get("dogru") or "",
+            is_published=True,
+        )
+        q.save()
+        created.append(q)
+    if exam is not None and created:
+        existing = list(
+            exam.items.order_by("number").values_list("question__public_id", flat=True)
+        )
+        replace_exam_questions(exam, existing + [q.public_id for q in created])
+        key = dict(exam.answer_key or {})
+        offset = len(existing)
+        for i, q in enumerate(created, start=1):
+            if q.correct_option in OPTION_SET:
+                key[str(offset + i)] = q.correct_option
+        if key:
+            exam.answer_key = key
+            exam.save(update_fields=["answer_key", "updated_at"])
+    return created
+
+
+def gemini_split_blob(data: bytes, mime: str) -> list[dict]:
+    if not gemini_configured():
+        raise RuntimeError("GEMINI_API_KEY tanımlı değil — PDF kırma çalışmaz.")
+    prompt = _curriculum_prompt()
+    last: Exception | None = None
+    for model in _model_candidates():
+        try:
+            raw = _post_gemini_model_with_retries(
+                data,
+                mime,
+                model,
+                prompt,
+                timeout=90,
+                json_mode=True,
+            )
+            rows = parse_extracted_questions(raw)
+            if rows:
+                return rows
+            last = RuntimeError("PDF’den soru ayrıştırılamadı.")
+        except RuntimeError as exc:
+            last = exc
+            if is_gemini_quota_error(exc):
+                raise
+            continue
+    raise last or RuntimeError("PDF kırma başarısız.")
+
+
+def ingest_upload(
+    data: bytes,
+    filename: str,
+    *,
+    default_topic: Topic | None,
+    exam: PrintExam | None = None,
+) -> list[Question]:
+    blobs = gemini_blobs(data, filename)
+    collected: list[dict] = []
+    errors: list[str] = []
+    for mime, blob in blobs:
+        try:
+            collected.extend(gemini_split_blob(blob, mime))
+        except Exception as exc:
+            errors.append(str(exc)[:240])
+        if len(collected) >= MAX_QUESTIONS:
+            break
+    if not collected:
+        raise RuntimeError(errors[0] if errors else "Dosyada soru bulunamadı.")
+    return save_extracted_questions(collected[:MAX_QUESTIONS], default_topic=default_topic, exam=exam)

@@ -1,0 +1,67 @@
+{% extends "panel/base.html" %}
+{% block content %}
+<div class="crumb">
+  <a href="{% url 'panel_home' %}">Dersler</a> / İlkokul fiziki deneme
+</div>
+<h1>İlkokul fiziki deneme</h1>
+<p class="lead">
+  KPSS soru bankasından <strong>ayrı</strong> havuz. Önce soru yazın, sonra kitapçık önizleyin.
+  Mobil uygulamaya düşmez.
+</p>
+
+<div class="toolbar" style="gap:12px;flex-wrap:wrap;margin-bottom:20px;">
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_questions' %}">Soru havuzu ({{ question_count }})</a>
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_question_new' %}">Soru hazırla</a>
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_new' %}">Yeni kitapçık</a>
+  {% if preview_exam %}
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_booklet' preview_exam.id %}" target="_blank" rel="noopener">Kitapçık önizleme</a>
+  {% endif %}
+</div>
+
+{% include "panel/partials/print_exam_pdf_ingest.html" %}
+
+{% if preview_exam %}
+<section style="margin-bottom:28px;">
+  <h2 style="font-size:1.15rem;margin-bottom:8px;">Kitapçık önizleme · {{ preview_exam.title }}</h2>
+  <p class="hint">Tam sayfa: yazdır / PDF. Aşağıdaki çerçeve son kaydedilen denemedir.</p>
+  <iframe title="Kitapçık önizleme"
+    src="{% url 'panel_print_exam_booklet' preview_exam.id %}"
+    style="width:100%;height:70vh;border:1px solid var(--hairline);border-radius:10px;background:#fff;"></iframe>
+</section>
+{% else %}
+<div class="empty" style="margin-bottom:24px;">
+  Kitapçık önizlemesi için önce <a href="{% url 'panel_print_exam_question_new' %}">soru yazın</a>,
+  sonra <a href="{% url 'panel_print_exam_new' %}">deneme oluşturup</a> soruları ekleyin.
+</div>
+{% endif %}
+
+<div class="toolbar">
+  <strong>{{ exams|length }} deneme</strong>
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_new' %}">Yeni deneme</a>
+</div>
+
+<div class="list">
+  {% for e in exams %}
+  <div class="row" style="align-items:flex-start;flex-wrap:wrap;gap:12px;">
+    <div class="name" style="flex:1;min-width:240px;">
+      <a href="{% url 'panel_print_exam_edit' e.id %}"><strong>{{ e.title }}</strong></a>
+      <div class="hint">
+        {{ e.get_grade_display }}{% if e.classroom %} · {{ e.classroom }}{% endif %}
+        {% if e.school_name %} · {{ e.school_name }}{% endif %}
+        · {{ e.question_count }} soru
+        {% if e.exam_date %} · {{ e.exam_date|date:"d.m.Y" }}{% endif %}
+      </div>
+    </div>
+    {% if e.is_published %}
+      <span class="badge on">Yayında</span>
+    {% else %}
+      <span class="badge off">Taslak</span>
+    {% endif %}
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_booklet' e.id %}" target="_blank" rel="noopener">Kitapçık önizleme</a>
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_edit' e.id %}">Düzenle</a>
+  </div>
+  {% empty %}
+  <div class="empty">Henüz fiziki deneme yok. Yeni deneme oluşturun.</div>
+  {% endfor %}
+</div>
+{% endblock %}

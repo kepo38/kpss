@@ -1,0 +1,278 @@
+{% extends "panel/base.html" %}
+{% load static %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'panel/print-exam-assemble.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'panel/print-exam-pick-preview.css' %}?v=4">
+<div class="crumb">
+  <a href="{% url 'panel_home' %}">Dersler</a> /
+  <a href="{% url 'panel_print_exam_list' %}">İlkokul fiziki deneme</a> /
+  {{ page_title }}
+</div>
+<h1>{{ page_title }}</h1>
+<p class="lead">
+  Yalnızca <strong>ilkokul havuzu</strong> kullanılır (KPSS soruları buraya gelmez).
+</p>
+<div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:8px;">
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_question_new' %}{% if exam and exam.pk %}?exam={{ exam.pk }}{% endif %}">Soru hazırla</a>
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_questions' %}">Soru havuzu</a>
+  {% if exam and exam.pk %}
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_booklet' exam.id %}" target="_blank" rel="noopener">Kitapçık A önizleme</a>
+  <a class="btn btn-primary" data-ab-preview href="{% url 'panel_print_exam_booklet' exam.id %}?kitapcik=B" target="_blank" rel="noopener"{% if not print_options.make_ab_booklets %} hidden{% endif %}>Kitapçık B önizleme</a>
+  {% endif %}
+</div>
+
+{% include "panel/partials/print_exam_pdf_ingest.html" %}
+
+<form class="form" method="post" id="print-exam-form" enctype="multipart/form-data">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="save">
+  <label>Deneme adı *
+    <input type="text" name="title" required maxlength="200"
+      value="{{ exam.title|default:'' }}"
+      placeholder="Örn. 3. sınıf 1. dönem denemesi">
+  </label>
+  <label>Okul
+    <input type="text" name="school_name" maxlength="160" value="{{ exam.school_name|default:'' }}">
+  </label>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+    <label>Sınıf
+      <select name="grade">
+        {% for value, label in grades %}
+        <option value="{{ value }}" {% if exam.grade == value or not exam and value == 3 %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Şube
+      <input type="text" name="classroom" maxlength="32" value="{{ exam.classroom|default:'' }}" placeholder="3-A">
+    </label>
+    <label>Tarih
+      <input type="date" name="exam_date" value="{% if exam.exam_date %}{{ exam.exam_date|date:'Y-m-d' }}{% endif %}">
+    </label>
+  </div>
+  <label>Süre (dakika)
+    <input type="number" name="duration_minutes" min="10" max="180" value="{{ exam.duration_minutes|default:90 }}">
+  </label>
+  <label>Yönerge (kapak altı, isteğe bağlı)
+    <textarea name="instruction" rows="2">{{ exam.instruction|default:'' }}</textarea>
+  </label>
+
+  <details open style="margin:16px 0;">
+    <summary style="cursor:pointer;font-weight:600;">Kapak yazıları</summary>
+    <p class="hint">Tasarım sabit kalır; yalnızca metin değişir. Satırı gizlemek için <code>-</code> yazın. Boş bırakırsanız varsayılan / sınıf-süre doldurulur.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:10px;">
+      {% for f in cover_fields %}
+      <label{% if f.key == 'subjects' %} style="grid-column:1/-1"{% endif %}>{{ f.label }}
+        <input type="text" name="{{ f.name }}" maxlength="{{ f.maxlength }}"
+          value="{{ f.value|default:'' }}">
+      </label>
+      {% endfor %}
+    </div>
+  </details>
+
+  <details style="margin:16px 0;">
+    <summary style="cursor:pointer;font-weight:600;">Arka kapak yazıları</summary>
+    <p class="hint">Basılan arka kapak orijinal afiştir. Karekod optik formdaki sınav adresini taşır.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:10px;">
+      {% for f in back_cover_fields %}
+      <label{% if f.key == 'back_copyright' or f.key == 'back_legal' %} style="grid-column:1/-1"{% endif %}>{{ f.label }}
+        <input type="text" name="{{ f.name }}" maxlength="{{ f.maxlength }}"
+          value="{{ f.value|default:'' }}">
+      </label>
+      {% endfor %}
+    </div>
+  </details>
+
+  <p class="hint" style="margin:12px 0 0;">
+    <strong>Forma dizilimi:</strong> sayfalar normal A4 ve sırayla (1, 2, 3…) gider.
+    1. sayfa ile son sayfayı yan yana dizmeyin — A3 kitapçık montajını matbaa yapar.
+    Arka kapak PDF’in son sayfasıdır (katlanınca dış arka yüz).
+  </p>
+  <details style="margin:12px 0 0;">
+    <summary style="cursor:pointer;font-weight:600;">Baskıya göndermeden önce</summary>
+    <ol class="hint" style="margin:8px 0 0;padding-left:1.2rem;">
+      <li><strong>Sayfa boyutu ve taşma:</strong> A4 (210 × 297 mm); kenarlara sıfır çizim/arka plan varsa en az 3 mm taşma.</li>
+      <li><strong>Optik hizalama kareleri:</strong> siyah köşe kareleri sayfa kenarına 5–10 mm’den yakın olmasın (zımba/kesim kamerayı bozar).</li>
+      <li><strong>Numune:</strong> toplu baskıdan önce 1 adet deneme çıktısı alın; QR ve kamera okumayı test edin.</li>
+    </ol>
+  </details>
+
+  <label>Veli karekod adresi
+    <input type="url" name="public_base_url" maxlength="200"
+      value="{{ exam.public_base_url|default:'' }}"
+      placeholder="http://192.168.1.109:8000">
+    <span class="hint">Telefonun erişeceği kök. Boşsa bu sunucu (localhost velide çalışmaz).</span>
+  </label>
+
+  <div class="pe-pick-layout">
+  <section class="pe-assemble">
+    <div class="pe-assemble-head">
+      <div>
+        <h2>Sorular nereden gelsin?</h2>
+        <p class="hint">Yalnızca ilkokul havuzundaki yayınlı sorular. Kota dolunca otomatik doldurma durur. En fazla {{ max_questions }} soru.</p>
+      </div>
+      <button class="btn btn-primary" type="submit" name="action" value="autofill_all">Hepsini otomatik doldur</button>
+    </div>
+    {% for card in subject_cards %}
+    <article class="pe-subject-card" data-slug="{{ card.slug }}" data-target="{{ card.target }}">
+      <div class="pe-subject-top">
+        <div>
+          <h3>{{ card.name }}</h3>
+          <p class="pe-subject-meta">
+            Havuzda {{ card.pool_count }} uygun soru.
+            <span data-missing class="{% if card.missing %}is-short{% endif %}">{% if card.missing %}{{ card.missing }} soru eksik{% else %}Kota tamam{% endif %}</span>
+            {% if card.pool_short %} · havuz kotadan {{ card.pool_short }} eksik{% endif %}
+          </p>
+        </div>
+        <div class="pe-subject-count" data-count>{{ card.selected_count }} / {{ card.target }}</div>
+      </div>
+      <div class="pe-subject-bar"><span data-bar style="width:{% widthratio card.selected_count card.target 100 %}%"></span></div>
+      <div class="pe-subject-actions">
+        <button class="btn btn-ghost" type="submit" name="action" value="autofill" onclick="this.form.autofill_subject.value='{{ card.slug }}'">Otomatik doldur</button>
+        <button class="btn btn-ghost" type="button" data-pick>Kendim seçeyim</button>
+      </div>
+      <div class="pe-subject-pick">
+        {% for q in card.questions %}
+        <label class="check">
+          <input type="checkbox" data-pid="{{ q.public_id }}" data-qid="{{ q.id }}" data-slug="{{ card.slug }}" {% if q.public_id in card.selected_ids %}checked{% endif %}>
+          <span>{{ q.topic.name }} — {{ q.stem|truncatechars:90 }}</span>
+        </label>
+        {% empty %}
+        <p class="hint">Bu derste yayınlı soru yok. <a href="{% url 'panel_print_exam_question_new' %}{% if exam and exam.pk %}?exam={{ exam.pk }}{% endif %}">Soru hazırla</a>.</p>
+        {% endfor %}
+      </div>
+    </article>
+    {% endfor %}
+    <input type="hidden" name="autofill_subject" value="">
+  </section>
+  <aside class="pe-pick-preview" aria-label="Soru ve kitapçık önizleme">
+    <h2>Soru önizleme</h2>
+    <div class="pe-q-preview" id="pe-q-preview">
+      <p class="hint">Havuzdan bir soruya tıklayın. Soru burada, kitapçık baskısı altta görünür.</p>
+    </div>
+    <h2>Kitapçık baskı önizlemesi</h2>
+    {% if exam and exam.pk %}
+    <a class="btn btn-primary" data-ab-preview data-ab-frame href="{% url 'panel_print_exam_booklet' exam.id %}?kitapcik=B" target="_blank" rel="noopener"{% if not print_options.make_ab_booklets %} hidden{% endif %}>Kitapçık B önizleme</a>
+    <iframe class="pe-book-preview" id="pe-book-preview" title="Kitapçık baskı önizlemesi"
+      src="{% url 'panel_print_exam_booklet' exam.id %}?gomulu=1"></iframe>
+    {% else %}
+    <p class="hint">Kitapçık baskısı, deneme kaydedilince burada açılır.</p>
+    {% endif %}
+  </aside>
+  </div>
+
+  <section class="pe-output">
+    <h2>Çıktı seçenekleri</h2>
+    <input type="hidden" name="print_options_present" value="1">
+    <label class="check"><input type="checkbox" name="include_front_cover" value="1" {% if print_options.include_front_cover %}checked{% endif %}> Öne kapak sayfası ekle</label>
+    <label class="check"><input type="checkbox" name="include_back_cover" value="1" {% if print_options.include_back_cover %}checked{% endif %}> Kaynak künyesi / arka kapak</label>
+    <label class="check"><input type="checkbox" name="include_optical" value="1" {% if print_options.include_optical %}checked{% endif %}> Optik form ekle — ayrı sayfaya basılır</label>
+    <label class="check"><input type="checkbox" name="include_optical_logo" value="1" {% if print_options.include_optical_logo %}checked{% endif %}> Optik sayfasında kurum logosu</label>
+    <label>Kurum logosu
+      <input type="file" name="optical_logo" accept="image/*">
+    </label>
+    {% if exam.optical_logo %}
+    <p class="hint">Yüklü logo: {{ exam.optical_logo.name }}</p>
+    <label class="check"><input type="checkbox" name="clear_optical_logo" value="1"> Logoyu kaldır</label>
+    {% endif %}
+    <label class="check"><input type="checkbox" name="include_answer_key" value="1" {% if print_options.include_answer_key %}checked{% endif %}> Sona cevap anahtarı ekle</label>
+    <p class="hint">Anahtar ayrı sayfaya basılır; öğrenci soru sayfasında görünmez.</p>
+    <label class="check"><input type="checkbox" name="include_solutions" value="1" {% if print_options.include_solutions %}checked{% endif %}> Sona çözüm sayfaları ekle</label>
+    <p class="hint">Çözümler de ayrı sayfadadır; öğrenci kitapçığına karışmaz.</p>
+    <label class="check"><input type="checkbox" name="make_ab_booklets" value="1" {% if print_options.make_ab_booklets %}checked{% endif %}> A ve B iki kitapçık oluştur</label>
+    <p class="hint">Aynı sorular kullanılır. B kitapçığında her dersin soru yerleri değişir. A ve B ayrı basılır; optik formda kitapçık türü işaretli gelir.</p>
+  </section>
+
+  <details style="margin:16px 0;">
+    <summary style="cursor:pointer;font-weight:600;">Gelişmiş soru kimlikleri</summary>
+    <p class="hint">Yayınlı soru kimlikleri. Kayıtta ders sırası korunur. En fazla {{ max_questions }}.</p>
+    <textarea name="question_ids" id="print-exam-ids" rows="6" placeholder="q_tr_1">{% for row in selected %}{{ row.question.public_id }}{% if not forloop.last %}
+{% endif %}{% endfor %}</textarea>
+  </details>
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+    <button class="btn btn-primary" type="submit">Kaydet ve numaralandır</button>
+    {% if exam and exam.pk %}
+    <a class="btn btn-primary" href="{% url 'panel_print_exam_booklet' exam.id %}" target="_blank" rel="noopener">Kitapçık A önizleme</a>
+    <a class="btn btn-primary" data-ab-preview href="{% url 'panel_print_exam_booklet' exam.id %}?kitapcik=B" target="_blank" rel="noopener"{% if not print_options.make_ab_booklets %} hidden{% endif %}>Kitapçık B önizleme</a>
+    {% endif %}
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_list' %}">Liste</a>
+  </div>
+</form>
+
+{% if exam and exam.pk %}
+<section style="margin-top:28px;">
+  <h2 style="font-size:1.15rem;">Cevap anahtarı</h2>
+  <p class="hint">
+    Ayrı dosya veya metin. Toplu okuma <strong>bu anahtarla</strong> karşılaştırır; modeli soruyu çözdürmez.
+    Örnek: <code>ABCDABCD</code> veya <code>1-A 2-B 3-C</code>. Doldurulmuş optik form fotoğrafı da olur.
+  </p>
+  <form method="post" action="{% url 'panel_print_exam_answer_key' exam.id %}" enctype="multipart/form-data"
+    class="form" style="margin-top:8px;">
+    {% csrf_token %}
+    <label>Anahtar metin
+      <textarea name="answer_key_text" rows="3" placeholder="ABCD…">{{ answer_key_text }}</textarea>
+    </label>
+    <label>Anahtar dosyası (txt, csv, doldurulmuş form görseli/PDF)
+      <input type="file" name="key_file" accept=".txt,.csv,.pdf,image/*">
+    </label>
+    <button class="btn btn-primary" type="submit">Anahtarı kaydet</button>
+  </form>
+</section>
+
+<section style="margin-top:28px;">
+  <h2 style="font-size:1.15rem;">Toplu optik okuma</h2>
+  <p class="hint">Sınıftaki form fotoğraflarını birden seçin. Anahtar yoksa okumaz.</p>
+  <form method="post" action="{% url 'panel_print_exam_bulk_scan' exam.id %}" enctype="multipart/form-data"
+    class="form" style="margin-top:8px;">
+    {% csrf_token %}
+    <label>Form fotoğrafları
+      <input type="file" name="form_photos" accept="image/*" multiple required>
+    </label>
+    <button class="btn btn-primary" type="submit">Toplu oku</button>
+  </form>
+</section>
+
+<section style="margin-top:28px;">
+  <h2 style="font-size:1.15rem;">Yayın ve karekod</h2>
+  <p class="hint">Yayında değilken veli linki 404 döner.</p>
+  {% if scan_url %}
+  <p>Veli adresi: <code>{{ scan_url }}</code></p>
+  {% endif %}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+    {% if exam.is_published %}
+    <form method="post" action="{% url 'panel_print_exam_unpublish' exam.id %}">{% csrf_token %}
+      <button class="btn btn-ghost" type="submit">Yayından al</button>
+    </form>
+    {% else %}
+    <form method="post" action="{% url 'panel_print_exam_publish' exam.id %}">{% csrf_token %}
+      <button class="btn btn-primary" type="submit">Yayınla</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{% url 'panel_print_exam_delete' exam.id %}"
+      onsubmit="return confirm('Deneme ve okunan karneler silinsin mi?');">{% csrf_token %}
+      <button class="btn btn-ghost" type="submit">Sil</button>
+    </form>
+  </div>
+</section>
+
+<section style="margin-top:28px;">
+  <h2 style="font-size:1.15rem;">Okunan karneler</h2>
+  <div class="list">
+    {% for s in scans %}
+    <div class="row">
+      <div class="name">
+        <strong>{{ s.student_name|default:"—" }}</strong>
+        <div class="hint">No {{ s.student_no|default:"—" }} · {{ s.created_at|date:"d.m.Y H:i" }}
+          · {{ s.topic_report.correct|default:"?" }}/{{ s.topic_report.total|default:"?" }} doğru</div>
+      </div>
+    </div>
+    {% empty %}
+    <div class="empty">Henüz optik form okunmadı.</div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+<script src="{% static 'panel/print-exam-form.js' %}?v=2"></script>
+<script src="{% static 'panel/print-exam-assemble.js' %}?v=1"></script>
+<script src="{% static 'panel/print-exam-pick-preview.js' %}?v=3"></script>
+{% endblock %}

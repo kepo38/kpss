@@ -1,0 +1,134 @@
+/* Fiziki deneme — ders kotası ve çıktı seçenekleri. */
+.pe-assemble {
+  margin: 18px 0;
+  display: grid;
+  gap: 12px;
+}
+.pe-assemble-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pe-assemble-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.pe-subject-card {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f3f5f8;
+}
+.pe-subject-card h3 {
+  color: #f3f5f8;
+}
+.pe-subject-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.pe-subject-top h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.pe-subject-meta {
+  margin: 0;
+  color: #c5ced8;
+  font-size: 0.92rem;
+}
+.pe-subject-meta .is-short {
+  color: #f0c36a;
+  font-weight: 700;
+}
+.pe-subject-count {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.pe-subject-bar {
+  height: 6px;
+  margin: 10px 0;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.pe-subject-bar > span {
+  display: block;
+  height: 100%;
+  background: #1e5aa8;
+}
+.pe-subject-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pe-subject-pick {
+  display: none;
+  margin-top: 10px;
+  max-height: 240px;
+  overflow: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 8px;
+}
+.pe-subject-pick label.check {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 13px;
+  color: #e8edf3;
+}
+.pe-subject-pick label.check input {
+  margin-top: 3px;
+}
+.pe-subject-card.is-open .pe-subject-pick {
+  display: block;
+}
+.pe-output {
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.pe-output h2 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+.pe-output label.check {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 14px;
+  color: #f3f5f8;
+}
+.pe-kind {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+.pe-kind label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f3f5f8;
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 14px;
+}

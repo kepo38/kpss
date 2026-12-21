@@ -1,0 +1,43 @@
+/* Öğretmen ekleri — cevap anahtarı ve çözüm. Öğrenci soru sayfasına girmez. */
+.sheet.pe-extra {
+  page-break-before: always;
+  break-before: page;
+  padding: calc(var(--bleed) + 12mm) calc(var(--bleed) + 12mm);
+  background: #fff;
+  color: #1a1a1a;
+  font-family: "Segoe UI", Calibri, Arial, sans-serif;
+}
+.pe-extra h1 {
+  margin: 0 0 2mm;
+  font-size: 16pt;
+}
+.pe-extra-note {
+  margin: 0 0 6mm;
+  color: #8a3b12;
+  font-weight: 700;
+}
+.pe-key-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2mm 8mm;
+  font-size: 11pt;
+}
+.pe-sol {
+  margin: 0 0 5mm;
+  padding-bottom: 3mm;
+  border-bottom: 0.2mm solid #ddd;
+}
+.pe-sol h2 {
+  margin: 0 0 1.5mm;
+  font-size: 11pt;
+}
+.pe-sol h2 span {
+  color: #1e5aa8;
+}
+.pe-sol p {
+  margin: 0 0 1.5mm;
+  font-size: 10pt;
+}
+.pe-sol-text {
+  white-space: pre-wrap;
+}

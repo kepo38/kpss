@@ -1,0 +1,92 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Baskı · {{ exam.title }}</title>
+  <link rel="stylesheet" href="{% static 'panel/print-exam-booklet.css' %}?v=18">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-layout.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-cover.css' %}?v=9">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-back.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-extra.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-float.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-image-edit.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'panel/option-table.css' %}?v=5">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="{% static 'panel/math-render.js' %}?v=39"></script>
+  <script defer src="{% static 'panel/option-table.js' %}?v=5"></script>
+  <script defer src="{% static 'panel/print-exam-booklet.js' %}?v=2"></script>
+  <script defer src="{% static 'panel/print-exam-paginate.js' %}?v=2"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/fabric@5.3.0/dist/fabric.min.js" crossorigin="anonymous"></script>
+  <script defer src="{% static 'panel/print-exam-float.js' %}?v=2"></script>
+  <script defer src="{% static 'panel/print-exam-image-edit.js' %}?v=3"></script>
+  <script defer src="{% static 'panel/print-exam-layout.js' %}?v=1"></script>
+</head>
+<body{% if request.GET.gomulu %} class="is-embed"{% endif %}>
+  <div class="screen-bar">
+    <strong>Matbaa önizleme</strong>
+    <span>Sıralı A4 (1…n) · {{ sheet_total }} sayfa · kitapçık {{ booklet_kind }} · forma montajını matbaa yapar</span>
+    {% if print_options.make_ab_booklets %}
+    <a href="{% url 'panel_print_exam_booklet' exam.id %}">Kitapçık A</a>
+    <a href="{% url 'panel_print_exam_booklet' exam.id %}?kitapcik=B">Kitapçık B</a>
+    {% endif %}
+    <button type="button" id="pe-float-add" title="Aktif A4 sayfasına PNG, JPG veya SVG ekler. Ctrl+V ile de yapıştırılır.">Serbest Görsel Ekle</button>
+    <input type="file" id="pe-float-file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" hidden>
+    <button type="button" id="print-booklet">Yazdır / PDF</button>
+    <a href="{% url 'panel_print_exam_edit' exam.id %}">Panele dön</a>
+  </div>
+  <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+  <script type="application/json" id="pe-float-bootstrap">{"examId": {{ exam.id }}, "kind": "{{ booklet_kind }}", "csrf": "{{ csrf_token }}", "uploadUrl": "{% url 'panel_print_exam_float_upload' exam.id %}", "updateUrl": "{% url 'panel_print_exam_float_update' exam.id 0 %}", "deleteUrl": "{% url 'panel_print_exam_float_delete' exam.id 0 %}", "replaceUrl": "{% url 'panel_print_exam_float_replace' exam.id 0 %}", "hideUrl": "{% url 'panel_print_exam_float_hide' exam.id %}", "questionImageUrlTpl": "{% url 'panel_print_exam_question_image' 0 %}", "layoutUrl": "{% url 'panel_print_exam_question_layout' exam.id %}", "hiddenImages": {{ hidden_images_json|default:"[]"|safe }}}</script>
+  <div class="screen-check">
+    Baskı kontrolü: A4 210×297 mm + 3 mm taşma · optik köşe kareleri kenardan ≥ 8 mm · toplu baskıdan önce 1 numune + QR/kamera testi
+  </div>
+
+  {% if print_options.include_front_cover %}
+  {% include "panel/print_exam_cover.html" %}
+  {% endif %}
+
+  {% for page in question_pages %}
+  {% include "panel/print_exam_q_sheet.html" with page_rows=page.rows q_page_no=page.page_no q_banner=page.banner q_start=page.is_start q_col_rows=page.col_rows q_last=page.is_last page_key=page.page_key page_floats=page.float_images %}
+  {% endfor %}
+
+  {% if print_options.include_optical %}
+  <article class="sheet optical-page" data-float-page="optical">
+    {{ optical_svg|safe }}
+    {% include "panel/partials/print_exam_float_images.html" with float_images=optical_floats %}
+  </article>
+  {% endif %}
+
+  {% if print_options.include_back_cover %}
+  {% include "panel/print_exam_back.html" %}
+  {% endif %}
+
+  {% for page in key_pages %}
+  <article class="sheet pe-extra" data-float-page="{{ page.page_key }}">
+    <h1>Cevap anahtarı · Kitapçık {{ booklet_kind }}</h1>
+    <p class="pe-extra-note">Bu sayfa öğrenci kitapçığına eklenmez.</p>
+    <div class="pe-key-grid">
+      {% for row in page.rows %}
+      <div><strong>{{ row.subject }} {{ row.number }}.</strong> {{ row.letter }}</div>
+      {% endfor %}
+    </div>
+    {% include "panel/partials/print_exam_float_images.html" with float_images=page.float_images %}
+  </article>
+  {% endfor %}
+
+  {% for page in solution_pages %}
+  <article class="sheet pe-extra" data-float-page="{{ page.page_key }}">
+    <h1>Çözümler · Kitapçık {{ booklet_kind }}</h1>
+    <p class="pe-extra-note">Bu sayfa öğrenci kitapçığına eklenmez.</p>
+    {% for row in page.rows %}
+    <section class="pe-sol">
+      <h2>{{ row.subject }} {{ row.number }}. <span>Doğru: {{ row.letter }}</span></h2>
+      <p>{{ row.stem }}</p>
+      <p class="pe-sol-text">{{ row.solution|default:"Çözüm yazılmamış." }}</p>
+    </section>
+    {% endfor %}
+    {% include "panel/partials/print_exam_float_images.html" with float_images=page.float_images %}
+  </article>
+  {% endfor %}
+</body>
+</html>

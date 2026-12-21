@@ -4,18 +4,43 @@ from django.db import IntegrityError, models, transaction
 from django.db.models import F
 
 
+class SubjectQuerySet(models.QuerySet):
+    def kpss_bank(self):
+        return self.filter(content_bank="kpss")
+
+    def ilkokul_bank(self):
+        return self.filter(content_bank="ilkokul")
+
+
 class Subject(models.Model):
     """Ders (Türkçe, Matematik, …)."""
+
+    BANK_KPSS = "kpss"
+    BANK_ILKOKUL = "ilkokul"
+    BANK_CHOICES = [
+        (BANK_KPSS, "KPSS"),
+        (BANK_ILKOKUL, "İlkokul"),
+    ]
 
     slug = models.SlugField(unique=True, max_length=64)
     name = models.CharField(max_length=120)
     sort_order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    content_bank = models.CharField(
+        max_length=16,
+        choices=BANK_CHOICES,
+        default=BANK_KPSS,
+        db_index=True,
+        verbose_name="Soru havuzu",
+        help_text="İlkokul havuzu KPSS mobil kataloğuna girmez.",
+    )
     requires_premium = models.BooleanField(
         default=False,
         verbose_name="Premium",
         help_text="Açıkken bu ders premium olarak işaretlenir.",
     )
+
+    objects = SubjectQuerySet.as_manager()
 
     class Meta:
         ordering = ["sort_order", "name"]
@@ -2213,6 +2238,215 @@ class TgExamAttempt(models.Model):
     def __str__(self) -> str:
         status = "gönderildi" if self.is_submitted else "devam"
         return f"{self.user_id} · {self.exam_id} · {status}"
+
+
+class PrintExam(models.Model):
+    """İlkokul fiziki deneme kitapçığı — yalnızca panel + veli karekodu."""
+
+    GRADE_CHOICES = [(n, f"{n}. sınıf") for n in range(1, 5)]
+
+    public_token = models.CharField(
+        max_length=16,
+        unique=True,
+        db_index=True,
+        verbose_name="Karekod jetonu",
+    )
+    title = models.CharField(max_length=200, verbose_name="Deneme adı")
+    school_name = models.CharField(
+        max_length=160,
+        blank=True,
+        default="",
+        verbose_name="Okul",
+    )
+    grade = models.PositiveSmallIntegerField(
+        choices=GRADE_CHOICES,
+        default=3,
+        verbose_name="Sınıf",
+    )
+    classroom = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        verbose_name="Şube",
+        help_text="Örn. 3-A",
+    )
+    exam_date = models.DateField(null=True, blank=True, verbose_name="Tarih")
+    duration_minutes = models.PositiveIntegerField(
+        default=90,
+        verbose_name="Süre (dk)",
+    )
+    instruction = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Yönerge",
+    )
+    cover = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="Kapak yazıları",
+        help_text="Ön kapak metinleri. Boş = varsayılan; '-' = satırı gizle.",
+    )
+    answer_key = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="Cevap anahtarı",
+        help_text='Soru no → şık, örn. {"1": "A"}. Toplu okuma bunu kullanır; soruyu çözmez.',
+    )
+    public_base_url = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        verbose_name="Veli adresi",
+        help_text="Karekodun işaret ettiği kök (örn. http://192.168.1.109:8000). Boşsa bu sunucu.",
+    )
+    print_options = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="Çıktı seçenekleri",
+        help_text="Kapak, optik, ayrı cevap anahtarı ve çözüm sayfaları.",
+    )
+    optical_logo = models.ImageField(
+        upload_to="print_exam_logos/%Y/%m/",
+        blank=True,
+        null=True,
+        verbose_name="Optik kurum logosu",
+    )
+    is_published = models.BooleanField(default=False, verbose_name="Yayında")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Fiziki deneme"
+        verbose_name_plural = "Fiziki denemeler"
+
+    def __str__(self) -> str:
+        return self.title
+
+    @property
+    def question_count(self) -> int:
+        return self.items.count()
+
+
+class PrintExamItem(models.Model):
+    """Kitapçıktaki sıralı soru — otomatik numara."""
+
+    exam = models.ForeignKey(
+        PrintExam,
+        on_delete=models.CASCADE,
+        related_name="items",
+        verbose_name="Deneme",
+    )
+    question = models.ForeignKey(
+        Question,
+        on_delete=models.CASCADE,
+        related_name="print_exam_items",
+        verbose_name="Soru",
+    )
+    number = models.PositiveIntegerField(verbose_name="Soru no")
+
+    class Meta:
+        ordering = ["number", "id"]
+        verbose_name = "Fiziki deneme sorusu"
+        verbose_name_plural = "Fiziki deneme soruları"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["exam", "number"],
+                name="unique_print_exam_number",
+            ),
+            models.UniqueConstraint(
+                fields=["exam", "question"],
+                name="unique_print_exam_question",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.exam_id} · {self.number}"
+
+
+class PrintExamScan(models.Model):
+    """Velinin optik form fotoğrafından okunan karne kaydı."""
+
+    exam = models.ForeignKey(
+        PrintExam,
+        on_delete=models.CASCADE,
+        related_name="scans",
+        verbose_name="Deneme",
+    )
+    student_name = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        verbose_name="Öğrenci",
+    )
+    student_no = models.CharField(
+        max_length=8,
+        blank=True,
+        default="",
+        verbose_name="Okul no",
+    )
+    answers = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text='{"1": "A"}',
+    )
+    booklet_kind = models.CharField(
+        max_length=1,
+        default="A",
+        verbose_name="Kitapçık türü",
+        help_text="A veya B. B formundaki numaralar B sırasına göredir.",
+    )
+    topic_report = models.JSONField(default=dict, blank=True)
+    image = models.ImageField(
+        upload_to="print_exam_scans/%Y/%m/",
+        blank=True,
+        null=True,
+        verbose_name="Form fotoğrafı",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Optik form okuma"
+        verbose_name_plural = "Optik form okumaları"
+
+    def __str__(self) -> str:
+        who = self.student_name or self.student_no or "?"
+        return f"{self.exam_id} · {who}"
+
+
+class PrintExamFloatImage(models.Model):
+    """Kitapçık A4 sayfasına serbest yerleştirilen görsel."""
+
+    exam = models.ForeignKey(
+        PrintExam,
+        on_delete=models.CASCADE,
+        related_name="float_images",
+        verbose_name="Deneme",
+    )
+    booklet_kind = models.CharField(
+        max_length=1,
+        default="A",
+        verbose_name="Kitapçık türü",
+    )
+    page_key = models.CharField(max_length=24, verbose_name="Sayfa")
+    image = models.FileField(
+        upload_to="print_exam_floats/%Y/%m/",
+        verbose_name="Görsel",
+    )
+    x_mm = models.FloatField(default=40, verbose_name="X (mm)")
+    y_mm = models.FloatField(default=40, verbose_name="Y (mm)")
+    w_mm = models.FloatField(default=50, verbose_name="Genişlik (mm)")
+    h_mm = models.FloatField(default=40, verbose_name="Yükseklik (mm)")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "Kitapçık serbest görsel"
+        verbose_name_plural = "Kitapçık serbest görseller"
+
+    def __str__(self) -> str:
+        return f"{self.exam_id} · {self.booklet_kind} · {self.page_key}"
 
 
 def normalize_promo_code(raw: str) -> str:

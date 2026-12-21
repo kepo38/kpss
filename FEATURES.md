@@ -1,6 +1,6 @@
 # Hedef Kamu (KPSS Akademi) — Özellik Kataloğu
 
-> **Son güncelleme:** 2026-12-20 (Play Premium token doğrulama)
+> **Son güncelleme:** 2026-12-21 (İlkokul fiziki deneme + optik karne)
 
 Bu dosya uygulamadaki **tüm kullanıcı ve yönetici özelliklerini** tek kaynakta toplar. Yeni özellik eklendiğinde, mevcut bir özellik değiştirildiğinde veya kaldırıldığında **aynı PR/commit ile güncellenmelidir**.
 
@@ -20,6 +20,27 @@ Bu dosya uygulamadaki **tüm kullanıcı ve yönetici özelliklerini** tek kayna
 **Referans dosyalar:** `lib/screens/`, `lib/services/`, `lib/widgets/`, `backend/content/`
 
 > **Dart paketi:** `kpss_akademi` · **Android applicationId:** `com.hedefkamu.hedef_kamu` · **Sürüm:** `1.0.1+3` · **Stack:** Flutter + Django REST + panel (`/panel/`)
+
+### 21 Aralık 2026 — İlkokul fiziki deneme (yalnızca panel + veli karekodu)
+
+KPSS mobil uygulamasına bağlanmaz. Admin panelden kitapçık basılır; veli telefon kamerasıyla kitapçıktaki optik formu okutur.
+
+| Alan | Ne yapıldı | Dosyalar |
+|:---|:---|:---|
+| **Kitapçık** | A4 + 3 mm taşma, iki sütun ilkokul testi; her ders yeni sayfadan ve 1. sorudan başlar; 4 şık (A–D); kısa şık tek satır, uzun 2×2 veya alt alta; ders adı yalnız üst başlıkta; son soru sayfasında pembe «TEST BİTTİ», mavi «Sınav bitti» yok; en fazla 70 soru; baskı önizlemesinde soru aynı ders içinde yer değiştirir ve biraz yukarı/aşağı kayar; serbest görsel sayfada taşınır, boyutlanır, yazdırılır; soru/şık görseli Fabric.js ile düzenlenince soruya yazılır | `print_exam/`, `print-exam-booklet.css`, `print-exam-layout.js`, `print-exam-float.js`, `print-exam-image-edit.js` |
+| **Ön kapak** | Orijinal afiş dosyası basılır; afişteki değer değişince yalnızca kitapçık harfi (A/B), soru sayısı ve süre güncellenir | `print-exam-cover.jpg`, `cover_art.py` |
+| **Arka kapak** | Orijinal MaarifHoca afişi; karekod optik formdaki sınav adresiyle aynı | `print-exam-back.jpg`, `print-exam-back.css` |
+| **Forma** | Sıralı A4 (1…n), montaj yok; dolgu «Sınav Bitti» sayfası yok; arka kapak PDF son sayfa — A3 dizimi matbaada | `sheets.py` |
+| **Optik form (4. sınıf)** | A4 kamera formu: köşe kareleri pembe çerçeve içinde, çevresi beyaz; sağ timing D şıkkına değmez; 5 mm A–D; el yazısı ad/sınıf/okul/veli tel iri punto ve uzun çizgi; her ders ayrı sütun (Din ve İngilizce dahil); ders içi 1…n numara; A/B kitapçık türü basılı ve okunur; 25 mm karekod | `omr_form.py`, `qr.py` |
+| **Baskı kontrolü** | A4 + 3 mm taşma; köşe kareleri kesim/zımba payı; toplu öncesi numune + QR/kamera | kitapçık çubuğu, deneme formu |
+| **Veli karnesi** | 1) Ders D/Y/B/Net 2) Kazanım etiketi (Tekrar Edilmeli) 3) Yanlış/boş için çözüm sayfası (video/PDF link + yazdır) | `/optik/<token>/`, `grading.py`, `karne.html` |
+| **Panel** | Soru formunda **ders**; müfredatta ders seçince o dersin konuları (ad/sil); PDF kutu; soru ve çözüm görseli panelde eklenir, yapıştırılır, Fabric.js ile düzenlenir | `/panel/fiziki-deneme/`, `/panel/fiziki-deneme/soru/` |
+| **Soru dizimi** | Ders kotası, havuz sayısı, eksik uyarı, otomatik doldur / kendim seç; soruya tıklanınca sağda soru ve kitapçık baskı önizlemesi; soru sayfaya sığmazsa bütün soru sonraki yaprağa geçer; A ve B aynı sorular, B ders içi yer değiştirir | `assemble.py`, `print-exam-pick-preview.js`, `print-exam-paginate.js`, deneme formu |
+| **Çıktı seçenekleri** | Ön/arka kapak, optik, kurum logosu; A ve B iki kitapçık işaretlenince Kitapçık B önizleme hemen görünür; cevap anahtarı ve çözüm ayrı öğretmen sayfası, öğrenci sorusunda yok | `print_options.py`, kitapçık |
+| **PDF kırma** | Kitapçık PDF/fotoğraf → soru ayırma (çözmez); ders başlığını sayfadan tarar; yedek konu opsiyonel | `pdf_ingest.py`, `/panel/fiziki-deneme/soru/pdf/` |
+| **Cevap anahtarı + toplu okuma** | Ayrı metin/dosya/optik anahtar; sınıf formlarını toplu OMR; puan anahtarla, AI çözümü yok | `answer_key.py`, `scan_ingest.py` |
+| **Havuz ayrımı** | `Subject.content_bank=ilkokul` mobil katalog/pack/curriculum dışında | `models.py`, `views.py` |
+| **Demo kitapçık** | Türkçe 15, Mat 15, Fen 15, Sosyal 10, Din 5, İng 5 (65); `seed_ilkokul_print_demo` | `print_exam/demo.py` |
 
 ### 20 Aralık 2026 — Play Premium token doğrulama
 
@@ -1021,6 +1042,8 @@ Panel harita işleri bu dosyalarda; soru formuna gömülmez.
 | Deneme paketi düzenle / sil / aktif-pasif (Dersler vitrini) + şablondan üret | `/panel/deneme-paket/...` |
 | **Mini deneme ödülleri** (haftalık/aylık aç-kapa; tek düğmeli finalize; kazananlar) | `/panel/mini-deneme-odulleri/` |
 | **TG Deneme Oluşturucu** | Planla, otomatik 120 soru, önizle, yayınla, duyuru 2 saat önce | `/panel/tg-deneme/` |
+| **İlkokul fiziki deneme** | Kitapçık (A4/taşma, mavi-pembe iki sütun test) + renkli düzenlenebilir kapak + pembe karekodlu optik form + sayfada serbest görsel; soru görseli düzenlemesi soruya yazılır; veli kamerayla karne | `/panel/fiziki-deneme/`, `/optik/<token>/` |
+| **İlkokul soru havuzu** | KPSS’ten ayrı banka (Türkçe, Mat, Fen, Sosyal, Din Kültürü, İng); panel **İlkokul → Soru havuzu / Soru hazırla**; soru/çözüm görseli ekle, yapıştır, düzenle; PDF kırma; kitapçık iframe önizleme | `/panel/fiziki-deneme/soru/`, `Subject.content_bank` |
 | **Uygulama canlı istatistik** (aktif / günlük kullanıcı; `last_active_at`) | `/panel/uygulama-durumu/` |
 
 ### Embedding ve test gruplama

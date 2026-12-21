@@ -1,0 +1,46 @@
+/* Kitapçık önizleme — soru yeri ve küçük kaydırma. Baskıda yalnız kayma kalır. */
+.q-block {
+  position: relative;
+  padding-top: max(0mm, var(--q-nudge, 0mm));
+  transform: translateY(min(0mm, var(--q-nudge, 0mm)));
+}
+.q-block.is-picked {
+  outline: 1px solid #2b6cff;
+  outline-offset: 1px;
+  overflow: visible;
+}
+.q-block.is-drop {
+  outline: 1px dashed #c2185b;
+}
+.pe-q-tools {
+  position: absolute;
+  top: -18px;
+  right: 0;
+  z-index: 6;
+  display: none;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(26, 39, 68, 0.92);
+}
+.q-block.is-picked .pe-q-tools {
+  display: flex;
+}
+.pe-q-tools button {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: #fff;
+  color: #1a2744;
+  font: 11px/1.2 Arial, Helvetica, sans-serif;
+  cursor: pointer;
+}
+@media print {
+  .q-block.is-picked,
+  .q-block.is-drop {
+    outline: none;
+  }
+  .pe-q-tools {
+    display: none !important;
+  }
+}

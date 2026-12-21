@@ -1,0 +1,102 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karne · {{ exam.title }}</title>
+  <link rel="stylesheet" href="{% static 'panel/print-exam-scan.css' %}?v=2">
+</head>
+<body>
+  <main class="wrap wrap-wide">
+    <h1>{{ exam.title }}</h1>
+    <p class="meta">
+      {{ scan.student_name|default:"Öğrenci" }}
+      {% if scan.student_no %} · No {{ scan.student_no }}{% endif %}
+      · {{ exam.get_grade_display }}
+    </p>
+
+    <section class="karne-hero">
+      <p class="section-kicker">1. Genel başarı özeti</p>
+      <div class="score">{{ report.correct }}/{{ report.total }}</div>
+      <div>Net {{ report.net }} · {{ report.wrong }} yanlış · {{ report.blank }} boş · %{{ report.percent }}</div>
+    </section>
+
+    <div class="table-wrap">
+      <table class="dybn">
+        <thead>
+          <tr>
+            <th>Ders</th>
+            <th>D</th>
+            <th>Y</th>
+            <th>B</th>
+            <th>Net</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in report.subjects %}
+          <tr>
+            <td>{{ s.name }}</td>
+            <td>{{ s.correct }}</td>
+            <td>{{ s.wrong }}</td>
+            <td>{{ s.blank }}</td>
+            <td>{{ s.net }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5">Ders kırılımı yok.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <section>
+      <h2>2. Konu / kazanım analizi</h2>
+      <div class="bars">
+        {% for t in report.topics %}
+        <div class="bar">
+          <div class="top">
+            <strong>{{ t.name }}</strong>
+            <span class="tag tag-{{ t.status|slugify }}">{{ t.name }} — {{ t.status }}</span>
+          </div>
+          <div class="hint" style="margin:4px 0 0;">
+            {{ t.subject }} · {{ t.correct }}/{{ t.total }} doğru · Net {{ t.net }}
+            {% if t.wrong_numbers %}
+            · eksik: {% for n in t.wrong_numbers %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}
+            {% endif %}
+          </div>
+          <div class="track"><span style="width:{{ t.percent }}%"></span></div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Çözüm videosu / PDF</h2>
+      <p class="hint">Yanlış veya boş sorunun çözümünü açın; tarayıcıdan PDF kaydedebilirsiniz.</p>
+      <div class="sol-list">
+        {% for q in report.questions %}
+          {% if q.outcome != "correct" %}
+          <div class="sol-row">
+            <div>
+              <strong>{{ q.number }}.</strong>
+              {{ q.topic }}
+              <span class="{% if q.outcome == 'wrong' %}bad{% else %}blank{% endif %}">
+                {% if q.outcome == "wrong" %}Yanlış ({{ q.given }} → {{ q.correct }}){% else %}Boş{% endif %}
+              </span>
+            </div>
+            <a class="sol-link" href="{% url 'print_exam_parent_solution' exam.public_token scan.id q.number %}">Çözümü aç</a>
+          </div>
+          {% endif %}
+        {% empty %}
+        <p class="hint">Kayıt yok.</p>
+        {% endfor %}
+        {% if report.correct == report.total and report.total %}
+        <p class="hint ok">Tüm sorular doğru — çözüm listesi boş.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <p class="hint"><a href="{% url 'print_exam_parent_scan' exam.public_token %}">Başka form oku</a></p>
+  </main>
+</body>
+</html>

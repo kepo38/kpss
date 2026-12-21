@@ -1,0 +1,8 @@
+{% load l10n %}
+{% localize off %}
+{% for img in float_images %}
+<div class="pe-float" data-float-id="{{ img.id }}" style="left:{{ img.x_mm }}mm;top:{{ img.y_mm }}mm;width:{{ img.w_mm }}mm;height:{{ img.h_mm }}mm;">
+  <img src="{{ img.url }}" alt="">
+</div>
+{% endfor %}
+{% endlocalize %}

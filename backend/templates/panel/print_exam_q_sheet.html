@@ -1,0 +1,62 @@
+<article class="sheet q-sheet" data-float-page="{{ page_key|default:'' }}">
+  <header class="q-sheet-head{% if q_start %} is-start{% else %} is-cont{% endif %}">
+    {% if q_start %}
+    <span class="q-sheet-rule" aria-hidden="true"></span>
+    <span class="q-sheet-badge">{{ q_banner|default:"DENEME SINAVI" }}</span>
+    <span class="q-sheet-rule" aria-hidden="true"></span>
+    {% else %}
+    <span class="q-sheet-rule" aria-hidden="true"></span>
+    <span class="q-sheet-ribbon">{{ q_banner|default:"DENEME SINAVI" }}</span>
+    {% endif %}
+  </header>
+  <div class="booklet-cols" style="--q-rows: {{ q_col_rows|default:4 }}">
+    {% for row in page_rows %}
+    <section class="q-block" data-table="{{ row.table_mode }}" data-public-id="{{ row.question.public_id }}" data-question-id="{{ row.question.id }}" data-subject-slug="{{ row.subject_slug }}" data-nudge="{{ row.nudge_mm|default:0 }}" style="--q-nudge: {{ row.nudge_mm|default:0 }}mm">
+      <div class="q-body">
+        <span class="q-num">{{ row.display_number|default:row.number }}.</span>
+        <div class="q-main">
+          {% if row.scenario_stem %}
+          <div class="q-scenario" data-math data-raw="{{ row.scenario_stem|escape }}">{{ row.scenario_stem }}</div>
+          {% endif %}
+          {% if row.question.stem_image_position == "above" and row.has_image %}
+          <div class="q-image"><img src="{{ row.question.image.url }}" alt="" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem" data-question-id="{{ row.question.id }}" data-image-field="image"></div>
+          {% endif %}
+          <div class="q-stem" data-math data-raw="{{ row.question.stem|escape }}">{{ row.question.stem }}</div>
+          {% if row.question.stem_image_position != "above" and row.has_image %}
+          <div class="q-image"><img src="{{ row.question.image.url }}" alt="" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem" data-question-id="{{ row.question.id }}" data-image-field="image"></div>
+          {% endif %}
+          {% if row.figure_svg %}
+          <div class="q-figure">{{ row.figure_svg|safe }}</div>
+          {% endif %}
+          {% if row.map_uri %}
+          <div class="q-map"><img src="{{ row.map_uri }}" alt="" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:map"></div>
+          {% endif %}
+          <ul class="q-options is-{{ row.option_layout|default:'stack' }}">
+            {% for opt in row.options %}
+            <li>
+              <span class="let">{{ opt.letter }})</span>
+              {% if row.is_visual and opt.image %}
+              <img src="{{ opt.image.url }}" alt="{{ opt.letter }}" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:opt-{{ opt.letter }}" data-question-id="{{ row.question.id }}" data-image-field="option_{{ opt.letter|lower }}_image">
+              {% else %}
+              <span class="opt-text" data-math data-raw="{{ opt.text|escape }}">{{ opt.text }}</span>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    </section>
+    {% empty %}
+    <p>Bu denemede henüz soru yok.</p>
+    {% endfor %}
+  </div>
+  {% if q_last %}
+  <p class="q-sheet-done">TEST BİTTİ.<br>CEVAPLARINIZI KONTROL EDİNİZ.</p>
+  {% endif %}
+  <footer class="q-sheet-foot">
+    <span class="q-sheet-code">{{ exam.title }}</span>
+    <span class="q-sheet-pg">{{ q_page_no|default:"" }}</span>
+    <span class="q-sheet-next">{% if not q_last %}Diğer Sayfaya Geçiniz{% endif %}</span>
+  </footer>
+  {% include "panel/partials/print_exam_float_images.html" with float_images=page_floats %}
+</article>

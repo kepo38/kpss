@@ -18,9 +18,13 @@ def pending_error_report_count() -> int:
 
 def non_demo_question_count() -> int:
     """Sistemdeki toplam soru (q_tg_demo_* hariç) — tek COUNT."""
-    return Question.objects.exclude(
-        public_id__startswith=DEMO_QUESTION_PUBLIC_ID_PREFIX
-    ).count()
+    return (
+        Question.objects.exclude(
+            public_id__startswith=DEMO_QUESTION_PUBLIC_ID_PREFIX
+        )
+        .exclude(topic__subject__content_bank="ilkokul")
+        .count()
+    )
 
 
 def telegram_solution_hold_question_ids(*, max_age_hours: int = 24) -> set[int]:

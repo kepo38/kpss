@@ -1,0 +1,32 @@
+/* Ön kapak — orijinal afiş; değişen harf, soru sayısı ve süre görsele işlenir. */
+.sheet.pe-cover {
+  padding: 0;
+  overflow: hidden;
+  width: var(--sheet-w);
+  min-height: var(--sheet-h);
+  height: var(--sheet-h);
+  background: #eef6fb;
+  page-break-after: always;
+  break-after: page;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.pe-cover-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  z-index: 0;
+}
+
+@media print {
+  .sheet.pe-cover {
+    width: var(--sheet-w);
+    min-height: var(--sheet-h);
+    height: var(--sheet-h);
+    margin: 0;
+  }
+}

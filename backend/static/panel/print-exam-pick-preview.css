@@ -1,0 +1,89 @@
+/* Havuz seçimi — sağda soru ve kitapçık baskı önizlemesi. */
+[data-ab-preview][hidden] {
+  display: none !important;
+}
+.main:has(.pe-pick-layout) {
+  max-width: 1560px;
+}
+.form:has(.pe-pick-layout) {
+  max-width: none;
+}
+.pe-pick-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 520px);
+  gap: 16px;
+  align-items: start;
+}
+.pe-pick-preview {
+  position: sticky;
+  top: 12px;
+  display: grid;
+  gap: 12px;
+}
+.pe-pick-preview h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: #f3f5f8;
+}
+.pe-q-preview {
+  min-height: 180px;
+  max-height: 42vh;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff;
+  color: #111;
+  font-family: "Times New Roman", Times, serif;
+}
+.pe-q-preview .hint {
+  color: #5c6770;
+  font-family: Outfit, sans-serif;
+}
+.pe-q-preview .q-stem {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.pe-q-preview p {
+  margin: 0;
+}
+.pe-q-preview .q-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pe-q-preview .q-options li {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+  font-size: 14px;
+}
+.pe-q-preview .let {
+  font-weight: 700;
+  color: #9b1d4a;
+}
+.pe-q-preview img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 8px 0;
+}
+.pe-book-preview {
+  width: 100%;
+  height: 62vh;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: #fff;
+}
+.pe-subject-pick label.check.is-preview {
+  outline: 1px solid #7eb0ea;
+  border-radius: 6px;
+}
+@media (max-width: 1100px) {
+  .pe-pick-layout {
+    grid-template-columns: 1fr;
+  }
+  .pe-pick-preview {
+    position: static;
+  }
+}

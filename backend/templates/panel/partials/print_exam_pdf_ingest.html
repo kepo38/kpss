@@ -1,0 +1,20 @@
+<section class="print-exam-pdf" style="margin:16px 0 24px;padding:16px 18px;border:1px solid var(--hairline);border-radius:12px;">
+  <h2 style="font-size:1.15rem;margin:0 0 6px;">PDF’den soru kırma</h2>
+  <p class="hint" style="margin:0 0 12px;">
+    Kitapçık PDF veya sayfa fotoğrafı yükleyin. Ders adını (Türkçe, Matematik…) sayfadan tarar; soruyu çözmez.
+  </p>
+  {% if not gemini_ok %}
+  <p class="hint">GEMINI_API_KEY tanımlı değil — kırma şu an çalışmaz.</p>
+  {% endif %}
+  <form method="post" action="{% url 'panel_print_exam_pdf_ingest' %}" enctype="multipart/form-data"
+    class="form" style="margin:0;max-width:none;">
+    {% csrf_token %}
+    {% if exam and exam.pk %}<input type="hidden" name="exam_id" value="{{ exam.id }}">{% endif %}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+      <label style="flex:2;min-width:220px;">PDF / sayfa fotoğrafı
+        <input type="file" name="booklet" accept=".pdf,image/*" required>
+      </label>
+      <button class="btn btn-primary" type="submit">Kır</button>
+    </div>
+  </form>
+</section>

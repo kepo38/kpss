@@ -252,7 +252,7 @@ def _pop_manual_prefs(request: HttpRequest, topic_id: int) -> dict | None:
 
 def _question_picker_state(request: HttpRequest) -> dict:
     """Ders/konu seçimi — hızlı OCR ve manuel soru formları."""
-    subjects = Subject.objects.filter(is_active=True).order_by(
+    subjects = Subject.objects.filter(is_active=True).kpss_bank().order_by(
         "sort_order", "name"
     )
     selected_subject_id = request.POST.get("subject_id") or request.GET.get(
@@ -460,6 +460,7 @@ def panel_home(request: HttpRequest) -> HttpResponse:
     # artıkları is_active olsa bile burada listelenmemeli; boş junk silinir.
     subjects = (
         Subject.objects.filter(is_active=True)
+        .kpss_bank()
         .exclude(slug__startswith="dbg_")
         .exclude(slug__endswith="_probe")
         .exclude(slug__in=("fp_d", "dbg_cap"))
@@ -2070,7 +2071,7 @@ def panel_question_edit(
             maybe_backfill_question_options(question)
             maybe_auto_repair_question_on_panel_get(question)
 
-    subjects = Subject.objects.filter(is_active=True).order_by(
+    subjects = Subject.objects.filter(is_active=True).kpss_bank().order_by(
         "sort_order", "name"
     )
     topics = topic.subject.topics.filter(is_active=True).order_by(
@@ -3236,8 +3237,10 @@ def panel_exam_distribution_edit(
             "page_title": "Dağılım şablonu",
             "template": item,
             "exam_types": ExamType.objects.filter(is_active=True),
-            "subjects": Subject.objects.filter(is_active=True),
-            "topics": Topic.objects.filter(is_active=True).select_related("subject"),
+            "subjects": Subject.objects.filter(is_active=True).kpss_bank(),
+            "topics": Topic.objects.filter(
+                is_active=True, subject__content_bank=Subject.BANK_KPSS
+            ).select_related("subject"),
         },
     )
 
@@ -3354,7 +3357,7 @@ def panel_exam_pack_edit(
             "page_title": "Deneme paketi",
             "pack": item,
             "exam_types": ExamType.objects.filter(is_active=True),
-            "subjects": Subject.objects.filter(is_active=True),
+            "subjects": Subject.objects.filter(is_active=True).kpss_bank(),
             "exams": item.exams.order_by("index") if item else [],
         },
     )

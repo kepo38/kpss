@@ -95,6 +95,18 @@
           </div>
 
           <div class="nav-section">
+            <p class="nav-label">İlkokul (KPSS dışı)</p>
+            <a class="nav-link {% if url_name == 'panel_print_exam_questions' or url_name == 'panel_print_exam_question_new' or url_name == 'panel_print_exam_question_edit' or url_name == 'panel_print_exam_question_delete' %}is-active{% endif %}" href="{% url 'panel_print_exam_questions' %}">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              Soru havuzu
+            </a>
+            <a class="nav-link {% if url_name == 'panel_print_exam_list' or url_name == 'panel_print_exam_new' or url_name == 'panel_print_exam_edit' or url_name == 'panel_print_exam_booklet' or url_name == 'panel_print_exam_publish' or url_name == 'panel_print_exam_unpublish' or url_name == 'panel_print_exam_delete' %}is-active{% endif %}" href="{% url 'panel_print_exam_list' %}">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+              Kitapçık / optik form
+            </a>
+          </div>
+
+          <div class="nav-section">
             <p class="nav-label">Kullanıcı &amp; satış</p>
             <a class="nav-link {% if url_name == 'panel_app_stats' %}is-active{% endif %}" href="{% url 'panel_app_stats' %}">
               <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>

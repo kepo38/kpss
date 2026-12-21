@@ -1,0 +1,73 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Çözüm {{ item.number }} · {{ exam.title }}</title>
+  <link rel="stylesheet" href="{% static 'panel/print-exam-scan.css' %}?v=2">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="{% static 'panel/math-render.js' %}?v=39"></script>
+</head>
+<body>
+  <main class="wrap">
+    <p class="hint">
+      <a href="{% url 'print_exam_parent_karne' exam.public_token scan.id %}">← Karneye dön</a>
+      · {{ question.topic.subject.name }} / {{ question.topic.name }}
+    </p>
+    <h1>Soru {{ item.number }} çözümü</h1>
+    {% if qrow %}
+    <p class="meta">
+      İşaretlenen: {{ qrow.given|default:"boş" }}
+      · Doğru: {{ qrow.correct|default:"—" }}
+    </p>
+    {% endif %}
+
+    <section class="bar">
+      <p class="section-kicker">Soru</p>
+      <div data-math data-raw="{{ question.stem|escape }}">{{ question.stem }}</div>
+      {% if question.image %}
+      <p><img src="{{ question.image.url }}" alt="" style="max-width:100%;height:auto;"></p>
+      {% endif %}
+    </section>
+
+    {% if media_urls %}
+    <section class="bar">
+      <p class="section-kicker">Video / PDF</p>
+      {% for url in media_urls %}
+      <p><a class="sol-link" href="{{ url }}" target="_blank" rel="noopener">Kaynağı aç</a></p>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="bar">
+      <p class="section-kicker">Adım adım çözüm</p>
+      {% if question.solution %}
+      <div data-math data-raw="{{ question.solution|escape }}">{{ question.solution }}</div>
+      {% else %}
+      <p class="hint">Yazılı çözüm henüz eklenmedi.</p>
+      {% endif %}
+      {% if question.solution_image %}
+      <p><img src="{{ question.solution_image.url }}" alt="" style="max-width:100%;height:auto;"></p>
+      {% endif %}
+      {% if figure_svg %}
+      <div>{{ figure_svg|safe }}</div>
+      {% endif %}
+    </section>
+
+    <p class="hint">Bu sayfayı tarayıcıdan yazdırarak PDF alabilirsiniz.</p>
+  </main>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (!window.KpssMathRender) return;
+      document.querySelectorAll("[data-math]").forEach(function (el) {
+        var raw = el.getAttribute("data-raw") || el.textContent || "";
+        if (window.KpssMathRender.examDocumentHtml) {
+          el.innerHTML = window.KpssMathRender.examDocumentHtml(raw);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

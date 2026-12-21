@@ -1,0 +1,5 @@
+{% load static %}
+<article class="sheet pe-cover" data-float-page="cover">
+  <img class="pe-cover-photo" src="{% url 'panel_print_exam_cover' exam.id %}?kitapcik={{ booklet_kind }}&amp;n={{ exam.question_count }}&amp;dk={{ exam.duration_minutes }}" alt="">
+  {% include "panel/partials/print_exam_float_images.html" with float_images=cover_floats %}
+</article>

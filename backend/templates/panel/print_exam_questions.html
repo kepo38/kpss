@@ -1,0 +1,87 @@
+{% extends "panel/base.html" %}
+{% block content %}
+<div class="crumb">
+  <a href="{% url 'panel_print_exam_list' %}">İlkokul fiziki deneme</a> / Soru havuzu
+</div>
+<h1>İlkokul soru havuzu</h1>
+<p class="lead">
+  Bu sorular KPSS dersleri ve mobil uygulama kataloğundan ayrıdır.
+  Kitapçıkta yalnızca burada yazdığınız yayınlı sorular görünür.
+</p>
+
+<div class="toolbar" style="flex-wrap:wrap;gap:10px;">
+  <strong>{{ question_count }} soru</strong>
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_question_new' %}">Soru hazırla</a>
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_list' %}">Kitapçıklar</a>
+</div>
+
+{% include "panel/partials/print_exam_pdf_ingest.html" %}
+
+<section style="margin:16px 0 28px;">
+  <h2 style="font-size:1.15rem;margin:0 0 8px;">Müfredat konuları</h2>
+  <form method="get" style="max-width:360px;margin:0 0 12px;">
+    <label>Ders
+      <select name="subject" onchange="this.form.submit()">
+        <option value="">Ders seçin…</option>
+        {% for s in subjects %}
+        <option value="{{ s.id }}" {% if selected_subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </form>
+
+  {% if selected_subject_id %}
+  <form method="post" action="{% url 'panel_print_exam_topic_new' %}"
+    style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px;">
+    {% csrf_token %}
+    <input type="hidden" name="subject_id" value="{{ selected_subject_id }}">
+    <input type="text" name="name" required maxlength="160" placeholder="Yeni konu adı"
+      style="flex:1;min-width:200px;width:auto;">
+    <button class="btn btn-ghost" type="submit">Konu ekle</button>
+  </form>
+  <div class="list">
+    {% for t in topics %}
+    <div class="row" style="align-items:center;gap:10px;">
+      <form method="post" action="{% url 'panel_print_exam_topic_edit' t.id %}"
+        style="display:flex;flex:1;gap:8px;align-items:center;margin:0;min-width:0;">
+        {% csrf_token %}
+        <input type="hidden" name="subject_id" value="{{ selected_subject_id }}">
+        <input type="text" name="name" required maxlength="160" value="{{ t.name }}"
+          style="flex:1;min-width:0;width:auto;" aria-label="Konu adı">
+        <button class="btn btn-ghost" type="submit">Kaydet</button>
+      </form>
+      <form method="post" action="{% url 'panel_print_exam_topic_delete' t.id %}"
+        onsubmit="return confirm('«{{ t.name|escapejs }}» silinsin mi?{% if t.question_n %} {{ t.question_n }} soru da silinir.{% endif %}');"
+        style="margin:0;">
+        {% csrf_token %}
+        <button class="btn btn-ghost" type="submit">Sil</button>
+      </form>
+      <span class="hint" style="white-space:nowrap;">{{ t.question_n }} soru</span>
+    </div>
+    {% empty %}
+    <div class="empty">Bu derste konu yok. Yukarıdan ekleyin.</div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="hint">Ders seçin; o dersin tüm konuları gelir. Adını değiştirebilir veya silebilirsiniz.</p>
+  {% endif %}
+</section>
+
+<div class="list">
+  {% for q in questions %}
+  <div class="row" style="align-items:flex-start;flex-wrap:wrap;gap:10px;">
+    <div class="name" style="flex:1;min-width:260px;">
+      <a href="{% url 'panel_print_exam_question_edit' q.id %}"><strong>{{ q.stem|truncatechars:90 }}</strong></a>
+      <div class="hint">
+        {{ q.topic.subject.name }} · {{ q.topic.name }}
+        · <code>{{ q.public_id }}</code>
+        {% if q.is_published %}<span class="badge on">Yayında</span>{% else %}<span class="badge off">Taslak</span>{% endif %}
+      </div>
+    </div>
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_question_edit' q.id %}">Düzenle</a>
+  </div>
+  {% empty %}
+  <div class="empty">Havuz boş. <a href="{% url 'panel_print_exam_question_new' %}">İlk soruyu yazın</a>.</div>
+  {% endfor %}
+</div>
+{% endblock %}

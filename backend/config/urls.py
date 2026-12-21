@@ -19,6 +19,7 @@ urlpatterns = [
     path("panel/", include("content.panel_urls")),
     path("api/v1/", include("content.urls")),
     path("gizlilik-politikasi/", privacy_policy, name="privacy_policy"),
+    path("optik/", include("content.print_exam.public_urls")),
     path(
         "privacy-policy/",
         RedirectView.as_view(pattern_name="privacy_policy", permanent=False),

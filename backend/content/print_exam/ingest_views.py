@@ -1,0 +1,139 @@
+"""Panel — PDF kırma, cevap anahtarı, toplu optik okuma."""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.views.decorators.http import require_POST
+
+from content.models import PrintExam, Topic
+from content.ocr_gemini import gemini_configured
+
+from .answer_key import apply_answer_key, compact_answer_key, parse_answer_key
+from .constants import MAX_QUESTIONS
+from .bank import ensure_ilkokul_curriculum
+from .key_upload import key_from_bytes
+from .pdf_ingest import ingest_upload
+from .pdf_pages import MAX_INLINE_PDF
+from .scan_ingest import bulk_scan_uploads
+
+staff_required = user_passes_test(lambda u: u.is_active and u.is_staff)
+
+
+def _read_upload(upload, limit: int = MAX_INLINE_PDF) -> bytes:
+    data = upload.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("Dosya en fazla 12 MB olabilir.")
+    return data
+
+
+@login_required
+@staff_required
+@require_POST
+def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
+    ensure_ilkokul_curriculum()
+    exam_id = request.POST.get("exam_id") or ""
+    exam = PrintExam.objects.filter(pk=int(exam_id)).first() if str(exam_id).isdigit() else None
+    back = (
+        redirect("panel_print_exam_edit", exam_id=exam.pk)
+        if exam
+        else redirect("panel_print_exam_questions")
+    )
+    upload = request.FILES.get("booklet")
+    if not upload:
+        messages.error(request, "PDF veya sayfa fotoğrafı seçin.")
+        return back
+    topic = None
+    raw_topic = request.POST.get("topic_id") or ""
+    if str(raw_topic).isdigit():
+        topic = Topic.objects.filter(
+            pk=int(raw_topic),
+            is_active=True,
+            subject__content_bank="ilkokul",
+        ).first()
+    if not gemini_configured():
+        messages.error(request, "GEMINI_API_KEY yok — PDF kırma çalışmaz.")
+        return back
+    try:
+        data = _read_upload(upload)
+        created = ingest_upload(
+            data,
+            getattr(upload, "name", "") or "kitap.pdf",
+            default_topic=topic,
+            exam=exam,
+        )
+    except Exception as exc:
+        messages.error(request, str(exc)[:280])
+        return back
+    if not created:
+        messages.error(request, "Dosyada soru bulunamadı.")
+        return back
+    extra = " ve kitapçığa eklendi" if exam else ""
+    parts = ", ".join(
+        f"{name} {n}"
+        for name, n in Counter(q.topic.subject.name for q in created).items()
+    )
+    scan = f" ({parts})" if parts else ""
+    messages.success(
+        request,
+        f"{len(created)} soru kırıldı{scan}{extra}. Ders PDF’den tarandı; kontrol edip gerekirse düzeltin.",
+    )
+    return back
+
+
+@login_required
+@staff_required
+@require_POST
+def panel_print_exam_answer_key(request: HttpRequest, exam_id: int) -> HttpResponse:
+    exam = get_object_or_404(PrintExam, pk=exam_id)
+    n = exam.question_count or 0
+    key: dict[str, str] = {}
+    upload = request.FILES.get("key_file")
+    if upload:
+        try:
+            data = _read_upload(upload)
+            key = key_from_bytes(data, getattr(upload, "name", "") or "", exam)
+        except Exception as exc:
+            messages.error(request, f"Anahtar dosyası okunamadı: {str(exc)[:200]}")
+            return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    if not key:
+        key = parse_answer_key(request.POST.get("answer_key_text") or "", n or MAX_QUESTIONS)
+    if not key:
+        messages.error(
+            request,
+            "Cevap anahtarı boş. ABCD… veya 1-A 2-B yazın, ya da doldurulmuş optik formu yükleyin.",
+        )
+        return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    apply_answer_key(exam, key)
+    messages.success(
+        request,
+        f"Cevap anahtarı kaydedildi ({len(key)} soru). Toplu okuma bunu kullanır; soru çözülmez.",
+    )
+    return redirect("panel_print_exam_edit", exam_id=exam.pk)
+
+
+@login_required
+@staff_required
+@require_POST
+def panel_print_exam_bulk_scan(request: HttpRequest, exam_id: int) -> HttpResponse:
+    exam = get_object_or_404(PrintExam, pk=exam_id)
+    if exam.question_count < 1:
+        messages.error(request, "Önce kitapçığa soru ekleyin.")
+        return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    if not (exam.answer_key or {}):
+        messages.error(request, "Önce cevap anahtarını yükleyin veya yazın.")
+        return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    files = request.FILES.getlist("form_photos")
+    if not files:
+        messages.error(request, "En az bir optik form fotoğrafı seçin.")
+        return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    ok, errors = bulk_scan_uploads(exam, files)
+    if ok:
+        messages.success(request, f"{ok} form okundu.")
+    for err in errors[:8]:
+        messages.error(request, err)
+    return redirect("panel_print_exam_edit", exam_id=exam.pk)

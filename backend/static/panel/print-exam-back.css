@@ -1,0 +1,53 @@
+/* Arka kapak — orijinal afiş; karekod optik formdaki sınav adresidir. */
+.sheet.pe-back {
+  padding: 0;
+  overflow: hidden;
+  width: var(--sheet-w);
+  min-height: var(--sheet-h);
+  height: var(--sheet-h);
+  background: #0d2a48;
+  position: relative;
+  page-break-before: always;
+  break-before: page;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.pe-back-stage {
+  position: absolute;
+  inset: 0;
+}
+.pe-back-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.pe-back-qr-live {
+  position: absolute;
+  left: 82.18%;
+  top: 83.51%;
+  width: 12.04%;
+  height: 8.68%;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.pe-back-qr-live svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sheet.q-sheet {
+  page-break-after: always;
+  break-after: page;
+}
+
+@media print {
+  .sheet.pe-back,
+  .sheet.q-sheet {
+    margin: 0;
+  }
+}

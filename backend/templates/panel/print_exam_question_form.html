@@ -1,0 +1,108 @@
+{% extends "panel/base.html" %}
+{% load static %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'panel/print-exam-image-edit.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'panel/print-exam-question-image.css' %}?v=1">
+<div class="crumb">
+  <a href="{% url 'panel_print_exam_list' %}">İlkokul fiziki deneme</a> /
+  <a href="{% url 'panel_print_exam_questions' %}">Soru havuzu</a> /
+  {{ page_title }}
+</div>
+<h1>{{ page_title }}</h1>
+<p class="lead">KPSS soru formundan bağımsızdır. Matematik için <code>$...$</code> kullanabilirsiniz.</p>
+
+{% include "panel/partials/print_exam_pdf_ingest.html" %}
+
+<form class="form" method="post" enctype="multipart/form-data" style="max-width:760px;">
+  {% csrf_token %}
+  {% if exam %}<input type="hidden" name="exam_id" value="{{ exam.id }}">{% endif %}
+
+  <label>Ders *
+    <select name="subject_id" required>
+      <option value="">Seçin…</option>
+      {% for s in subjects %}
+      <option value="{{ s.id }}" {% if selected_subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Kazanım / alt konu
+    <input type="text" name="subtopic" maxlength="160" value="{{ question.subtopic|default:'' }}"
+      placeholder="Örn. Kesirlerle işlemler">
+  </label>
+  <label>Soru metni *
+    <textarea name="stem" rows="5" required>{{ question.stem|default:'' }}</textarea>
+  </label>
+  <div class="pe-q-media" data-field="image">
+    <span class="pe-q-label">Soru görseli</span>
+    <div class="pe-q-toolbar">
+      <button type="button" class="btn btn-ghost pe-q-add" data-field="image">Serbest Görsel Ekle</button>
+      <button type="button" class="btn btn-ghost pe-q-edit" data-field="image">Görseli Düzenle</button>
+    </div>
+    <input type="file" name="image" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden>
+    <img class="pe-q-preview" data-image-field="image" data-file-input="input[name=image]"
+      alt="Soru görseli"
+      {% if question and question.image %}src="{{ question.image.url }}"{% else %}hidden{% endif %}>
+    <p class="hint">PNG veya JPG ekleyin, Ctrl+V ile yapıştırın. Görsele tıklayınca düzenlenir.</p>
+    <p class="pe-q-status hint" data-field="image"></p>
+  </div>
+  <label>A *
+    <input type="text" name="option_a" maxlength="500" required value="{{ question.option_a|default:'' }}">
+  </label>
+  <label>B
+    <input type="text" name="option_b" maxlength="500" value="{{ question.option_b|default:'' }}">
+  </label>
+  <label>C
+    <input type="text" name="option_c" maxlength="500" value="{{ question.option_c|default:'' }}">
+  </label>
+  <label>D
+    <input type="text" name="option_d" maxlength="500" value="{{ question.option_d|default:'' }}">
+  </label>
+  <label>Doğru şık
+    <select name="correct_option">
+      <option value="">—</option>
+      {% for L in "ABCD" %}
+      <option value="{{ L }}" {% if question.correct_option == L %}selected{% endif %}>{{ L }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Çözüm (metin, video veya PDF linki)
+    <textarea name="solution" rows="6" placeholder="Adımlar… veya https://…">{{ question.solution|default:'' }}</textarea>
+  </label>
+  <div class="pe-q-media" data-field="solution_image">
+    <span class="pe-q-label">Çözüm görseli</span>
+    <div class="pe-q-toolbar">
+      <button type="button" class="btn btn-ghost pe-q-add" data-field="solution_image">Serbest Görsel Ekle</button>
+      <button type="button" class="btn btn-ghost pe-q-edit" data-field="solution_image">Görseli Düzenle</button>
+    </div>
+    <input type="file" name="solution_image" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden>
+    <img class="pe-q-preview" data-image-field="solution_image" data-file-input="input[name=solution_image]"
+      alt="Çözüm görseli"
+      {% if question and question.solution_image %}src="{{ question.solution_image.url }}"{% else %}hidden{% endif %}>
+    <p class="hint">Çözüm görseli de aynı şekilde eklenir ve düzenlenir.</p>
+    <p class="pe-q-status hint" data-field="solution_image"></p>
+  </div>
+  <label class="checkbox">
+    <input type="checkbox" name="is_published" value="1" {% if not question or question.is_published %}checked{% endif %}>
+    Yayınlı (kitapçık havuzunda görünsün)
+  </label>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+    <button class="btn btn-primary" type="submit">{% if exam %}Kaydet ve kitapçığa ekle{% else %}Kaydet{% endif %}</button>
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_questions' %}">Havuz</a>
+    {% if exam %}
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_edit' exam.id %}">Kitapçık</a>
+    {% endif %}
+  </div>
+</form>
+
+{% if question %}
+<form method="post" action="{% url 'panel_print_exam_question_delete' question.id %}"
+  onsubmit="return confirm('Soru silinsin mi?');" style="margin-top:24px;">
+  {% csrf_token %}
+  <button class="btn btn-ghost" type="submit">Soruyu sil</button>
+</form>
+{% endif %}
+<script type="application/json" id="pe-image-edit-bootstrap">{"csrf": "{{ csrf_token }}", "questionId": {% if question %}{{ question.id }}{% else %}0{% endif %}, "questionImageUrl": "{% if question %}{% url 'panel_print_exam_question_image' question.id %}{% endif %}"}</script>
+<script defer src="https://cdn.jsdelivr.net/npm/fabric@5.3.0/dist/fabric.min.js" crossorigin="anonymous"></script>
+<script defer src="{% static 'panel/print-exam-image-edit.js' %}?v=3"></script>
+<script defer src="{% static 'panel/print-exam-question-image.js' %}?v=2"></script>
+{% endblock %}

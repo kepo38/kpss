@@ -1,0 +1,988 @@
+from datetime import date
+from io import BytesIO
+
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase
+from PIL import Image
+
+from content.models import PrintExam, PrintExamItem, PrintExamScan, Question, Subject, Topic
+from content.print_exam.bank import ensure_ilkokul_curriculum
+from content.print_exam.cover import resolved_cover
+from content.print_exam.booklet import (
+    booklet_questions,
+    new_print_exam_token,
+    optical_svg_for,
+    parent_scan_url,
+    replace_exam_questions,
+    subject_groups_for_exam,
+)
+from content.print_exam.omr_form import subject_sort_key
+from content.print_exam.grading import grade_print_exam, topic_status
+from content.print_exam.omr import read_optical_form, render_canonical_form_png
+from content.print_exam.qr import qr_matrix, qr_svg
+
+
+def _question(topic, pid, stem, correct="A"):
+    return Question.objects.create(
+        topic=topic,
+        public_id=pid,
+        stem=stem,
+        option_a="A",
+        option_b="B",
+        option_c="C",
+        option_d="D",
+        option_e="",
+        correct_option=correct,
+        is_published=True,
+    )
+
+
+class PrintExamQrTests(TestCase):
+    def test_finder_patterns_and_odd_size(self):
+        grid = qr_matrix("http://127.0.0.1:8000/optik/abc123xyz/")
+        n = len(grid)
+        self.assertEqual(n, len(grid[0]))
+        self.assertTrue(21 <= n <= 37)
+        self.assertEqual(n % 4, 1)
+        self.assertEqual(grid[0][0], 1)
+        self.assertEqual(grid[0][6], 1)
+        self.assertEqual(grid[6][0], 1)
+        self.assertEqual(grid[2][2], 1)
+        self.assertIn("<svg", qr_svg("HEDEF"))
+
+
+class PrintExamOmrTests(TestCase):
+    def test_reads_filled_bubbles_and_student_no(self):
+        filled = {1: "C", 2: "A", 3: "D"}
+        im = render_canonical_form_png(
+            question_count=5,
+            filled=filled,
+        )
+        result = read_optical_form(im, question_count=5)
+        self.assertEqual(result["student_no"], "")
+        self.assertEqual(result["answers"].get("1"), "C")
+        self.assertEqual(result["answers"].get("2"), "A")
+        self.assertEqual(result["answers"].get("3"), "D")
+        self.assertNotIn("4", result["answers"])
+        scaled = im.resize((1050, 1485), Image.Resampling.NEAREST)
+        scaled_result = read_optical_form(scaled, question_count=5)
+        self.assertEqual(scaled_result["answers"].get("1"), "C")
+
+
+class PrintExamFlowTests(TestCase):
+    def setUp(self):
+        self.subject = Subject.objects.create(
+            slug="turkce",
+            name="Türkçe",
+            content_bank=Subject.BANK_ILKOKUL,
+        )
+        self.topic = Topic.objects.create(
+            subject=self.subject, slug="okuma", name="Okuma"
+        )
+        self.q1 = _question(self.topic, "pe_q1", "Soru bir", "A")
+        self.q2 = _question(self.topic, "pe_q2", "Soru iki $1+1$", "B")
+        self.staff = User.objects.create_user(
+            "admin", "a@x.com", "x", is_staff=True, is_active=True
+        )
+        self.client = Client()
+        self.client.force_login(self.staff)
+
+    def test_numbering_skips_unpublished_and_duplicates(self):
+        unpublished = _question(self.topic, "pe_q3", "Gizli", "A")
+        unpublished.is_published = False
+        unpublished.save(update_fields=["is_published"])
+        exam = PrintExam.objects.create(
+            public_token=new_print_exam_token(),
+            title="3. sınıf deneme",
+            grade=3,
+            exam_date=date(2026, 12, 21),
+        )
+        n = replace_exam_questions(exam, ["pe_q2", "pe_q1", "pe_q1", "pe_q3", "missing"])
+        self.assertEqual(n, 2)
+        numbers = list(
+            PrintExamItem.objects.filter(exam=exam).order_by("number").values_list(
+                "number", "question__public_id"
+            )
+        )
+        self.assertEqual(numbers, [(1, "pe_q2"), (2, "pe_q1")])
+        rows = booklet_questions(exam)
+        self.assertEqual(rows[0]["number"], 1)
+        self.assertIn("1+1", rows[0]["question"].stem)
+        kpss = Subject.objects.create(slug="tarih", name="Tarih", content_bank=Subject.BANK_KPSS)
+        kpss_topic = Topic.objects.create(subject=kpss, slug="tarih_temel", name="Temel")
+        _question(kpss_topic, "kpss_only", "KPSS sorusu", "A")
+        n2 = replace_exam_questions(exam, ["pe_q1", "kpss_only"])
+        self.assertEqual(n2, 1)
+        self.assertFalse(
+            PrintExamItem.objects.filter(exam=exam, question__public_id="kpss_only").exists()
+        )
+
+    def test_grade_subject_topic_report(self):
+        mat = Subject.objects.create(
+            slug="matematik",
+            name="Matematik",
+            content_bank=Subject.BANK_ILKOKUL,
+        )
+        kesir = Topic.objects.create(
+            subject=mat, slug="kesir", name="Kesirlerle İşlemler"
+        )
+        q3 = _question(kesir, "pe_kesir", "3/4 + 1/4", "C")
+        q3.solution = "Paydalar eşitlenir. https://example.com/kesir.pdf"
+        q3.save(update_fields=["solution"])
+        exam = PrintExam.objects.create(
+            public_token=new_print_exam_token(),
+            title="Karne",
+            grade=4,
+            is_published=True,
+        )
+        replace_exam_questions(exam, ["pe_q1", "pe_q2", "pe_kesir"])
+        report = grade_print_exam(exam, {"1": "A", "2": "A", "3": "A"})
+        self.assertEqual(report["correct"], 1)
+        self.assertEqual(report["wrong"], 2)
+        self.assertEqual(report["net"], round(1 - 2 / 3, 2))
+        names = [s["name"] for s in report["subjects"]]
+        self.assertEqual(names, ["Türkçe", "Matematik"])
+        self.assertEqual(report["subjects"][0]["correct"], 1)
+        self.assertEqual(report["subjects"][0]["wrong"], 1)
+        self.assertEqual(report["subjects"][0]["blank"], 0)
+        kesir_row = next(t for t in report["topics"] if "Kesir" in t["name"])
+        self.assertEqual(kesir_row["status"], "Tekrar Edilmeli")
+        self.assertEqual(topic_status(0), "Tekrar Edilmeli")
+        groups = subject_groups_for_exam(exam)
+        self.assertEqual([g[0] for g in groups], ["Türkçe", "Matematik"])
+        svg = optical_svg_for(exam)
+        self.assertIn("TÜRKÇE", svg)
+        self.assertIn("MATEMATİK", svg)
+        self.assertIn("Öğrenci Adı Soyadı:", svg)
+        self.assertIn("Veli Cep Tel:", svg)
+        self.assertIn('font-size="3.2" font-weight="600"', svg)
+        self.assertNotIn("Okul no", svg)
+        self.assertIn("KİTAPÇIK TÜRÜ", svg)
+        self.assertIn("Kamerayla Okut,", svg)
+        self.assertIn("kurşun kalemle taşmadan", svg)
+        self.assertIn("#C2185B", svg)
+        self.assertIn("#000000", svg)
+
+    def test_panel_and_parent_scan(self):
+        exam = PrintExam.objects.create(
+            public_token="tokentoken12",
+            title="Panel deneme",
+            grade=1,
+            is_published=True,
+        )
+        replace_exam_questions(exam, ["pe_q1", "pe_q2"])
+        list_r = self.client.get("/panel/fiziki-deneme/")
+        self.assertEqual(list_r.status_code, 200)
+        self.assertContains(list_r, "PDF’den soru kırma")
+        edit = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/")
+        self.assertEqual(edit.status_code, 200)
+        self.assertContains(edit, "Kapak yazıları")
+        self.assertContains(edit, "Sorular nereden gelsin?")
+        self.assertContains(edit, "pe-pick-preview")
+        self.assertContains(edit, "pe-book-preview")
+        self.assertContains(edit, "gomulu=1")
+        self.assertContains(edit, "data-ab-preview")
+        ab_on = self.client.post(
+            f"/panel/fiziki-deneme/{exam.pk}/ab-kitapcik/",
+            {"make_ab_booklets": "1"},
+        )
+        self.assertEqual(ab_on.status_code, 200)
+        self.assertTrue(ab_on.json()["make_ab_booklets"])
+        b_book = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/?kitapcik=B")
+        self.assertContains(b_book, "kitapçık B")
+        self.assertContains(edit, "Hepsini otomatik doldur")
+        self.assertContains(edit, "Çıktı seçenekleri")
+        self.assertContains(edit, "Arka kapak yazıları")
+        self.assertContains(edit, "Forma dizilimi")
+        self.assertContains(edit, "En fazla 70")
+        self.assertContains(edit, "Baskıya göndermeden önce")
+        self.assertContains(edit, "Numune")
+        self.assertContains(edit, "Cevap anahtarı")
+        self.assertContains(edit, "Toplu optik okuma")
+        self.assertContains(edit, "PDF")
+        pool = self.client.get("/panel/fiziki-deneme/soru/")
+        self.assertEqual(pool.status_code, 200)
+        self.assertContains(pool, "İlkokul soru havuzu")
+        self.assertContains(pool, "PDF’den soru kırma")
+        self.assertContains(pool, "Ders seçin")
+        filtered = self.client.get(f"/panel/fiziki-deneme/soru/?subject={self.subject.pk}")
+        self.assertContains(filtered, "Okuma")
+        new_q = self.client.get("/panel/fiziki-deneme/soru/yeni/")
+        self.assertEqual(new_q.status_code, 200)
+        self.assertContains(new_q, "Soru metni")
+        self.assertContains(new_q, "Ders")
+        self.assertContains(new_q, "PDF’den soru kırma")
+        self.assertContains(new_q, "Din Kültürü")
+        self.assertNotContains(new_q, "name=\"topic_id\"")
+        saved = self.client.post(
+            "/panel/fiziki-deneme/soru/yeni/",
+            {
+                "subject_id": str(self.subject.pk),
+                "stem": "Yeni ders sorusu metni burada",
+                "option_a": "A şıkkı",
+                "option_b": "B",
+                "correct_option": "A",
+                "is_published": "1",
+            },
+        )
+        self.assertEqual(saved.status_code, 302)
+        qn = Question.objects.get(stem="Yeni ders sorusu metni burada")
+        self.assertEqual(qn.topic.subject_id, self.subject.pk)
+        book = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+        self.assertEqual(book.status_code, 200)
+        self.assertEqual(book["X-Frame-Options"], "SAMEORIGIN")
+        self.assertContains(book, "optical-page")
+        self.assertContains(book, "q-sheet-head")
+        self.assertContains(book, "booklet-cols")
+        self.assertContains(book, "q-sheet-badge")
+        self.assertContains(book, "TÜRKÇE TESTİ")
+        self.assertContains(book, "TEST BİTTİ")
+        self.assertContains(book, exam.title)
+        preview = self.client.get(f"/panel/fiziki-deneme/soru/{self.q1.pk}/onizleme/")
+        self.assertEqual(preview.status_code, 200)
+        payload = preview.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["stem"], "Soru bir")
+        self.assertNotIn("correct", payload)
+        self.assertContains(book, "pe-cover-photo")
+        self.assertContains(book, 'data-public-id="pe_q1"')
+        self.assertContains(book, "print-exam-layout.js")
+        nudged = self.client.post(
+            f"/panel/fiziki-deneme/{exam.pk}/soru-yerlesim/",
+            data='{"action":"nudge","booklet_kind":"A","public_id":"pe_q1","dy_mm":2}',
+            content_type="application/json",
+        )
+        self.assertEqual(nudged.status_code, 200)
+        self.assertEqual(nudged.json()["dy_mm"], 2)
+        book_n = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+        self.assertContains(book_n, 'data-nudge="2')
+        swapped = self.client.post(
+            f"/panel/fiziki-deneme/{exam.pk}/soru-yerlesim/",
+            data='{"action":"swap","booklet_kind":"A","public_id":"pe_q1","target_id":"pe_q2"}',
+            content_type="application/json",
+        )
+        self.assertEqual(swapped.status_code, 200)
+        self.assertEqual(
+            list(PrintExamItem.objects.filter(exam=exam).order_by("number").values_list("question__public_id", flat=True)),
+            ["pe_q2", "pe_q1"],
+        )
+        self.assertContains(book, f"/panel/fiziki-deneme/{exam.pk}/kapak/")
+        cover_img = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/kapak/")
+        self.assertEqual(cover_img.status_code, 200)
+        self.assertEqual(cover_img["Content-Type"], "image/jpeg")
+        exam.cover = {"kicker": "İLÇE GENELİ", "grade_banner": "2. SINIF", "pack": "-"}
+        exam.save(update_fields=["cover"])
+        custom = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+        self.assertContains(custom, f"/panel/fiziki-deneme/{exam.pk}/kapak/")
+        self.assertNotContains(custom, "İLÇE GENELİ")
+        self.assertEqual(resolved_cover(exam)["kicker"], "İLÇE GENELİ")
+        self.assertContains(custom, "pe-back")
+        self.assertContains(custom, "print-exam-back.jpg")
+        self.assertContains(custom, "pe-back-qr-live")
+        exam.cover = {
+            "kicker": "İLÇE GENELİ",
+            "grade_banner": "2. SINIF",
+            "pack": "-",
+            "back_banner": "DENEME AKADEMİ",
+        }
+        exam.save(update_fields=["cover"])
+        back = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+        self.assertContains(back, "print-exam-back.jpg")
+        self.assertContains(back, parent_scan_url(exam))
+        self.assertContains(back, "4 sayfa")
+        self.assertContains(back, "3 mm taşma")
+        self.assertContains(back, "numune")
+        self.assertNotContains(back, "SINAV BİTTİ")
+        html = back.content.decode()
+        self.assertLess(html.find("optical-page"), html.rfind("pe-back"))
+        empty = PrintExam.objects.create(
+            public_token="emptypadtoken",
+            title="Boş pad",
+            grade=4,
+        )
+        pad = self.client.get(f"/panel/fiziki-deneme/{empty.pk}/baski/")
+        self.assertNotContains(pad, "SINAV BİTTİ")
+        self.assertNotContains(pad, "pe-end")
+        pad_html = pad.content.decode()
+        self.assertLess(pad_html.find("optical-page"), pad_html.rfind("pe-back"))
+        url = parent_scan_url(exam)
+        self.assertIn("/optik/tokentoken12/", url)
+        unpublished = self.client.get("/optik/tokentoken12/")
+        # published → 200
+        self.assertEqual(unpublished.status_code, 200)
+        exam.is_published = False
+        exam.save(update_fields=["is_published"])
+        self.assertEqual(self.client.get("/optik/tokentoken12/").status_code, 404)
+        exam.is_published = True
+        exam.save(update_fields=["is_published"])
+        png = BytesIO()
+        render_canonical_form_png(
+            question_count=2, filled={1: "A", 2: "B"}, student_no="0001"
+        ).save(png, format="PNG")
+        upload = SimpleUploadedFile("form.png", png.getvalue(), content_type="image/png")
+        post = self.client.post(
+            "/optik/tokentoken12/",
+            {"student_name": "Ayşe", "form_photo": upload},
+        )
+        self.assertEqual(post.status_code, 302)
+        follow = self.client.get(post["Location"])
+        self.assertEqual(follow.status_code, 200)
+        self.assertContains(follow, "Ayşe")
+        self.assertContains(follow, "Türkçe")
+        self.assertContains(follow, "Net")
+        self.q2.solution = "Toplama adımı"
+        self.q2.save(update_fields=["solution"])
+        scan = PrintExamScan.objects.get(exam=exam)
+        sol = self.client.get(f"/optik/tokentoken12/karne/{scan.pk}/cozum/2/")
+        self.assertEqual(sol.status_code, 200)
+        self.assertContains(sol, "Toplama adımı")
+
+    def test_topic_rename_and_delete(self):
+        pool = self.client.get("/panel/fiziki-deneme/soru/")
+        self.assertContains(pool, "Müfredat konuları")
+        add = self.client.post(
+            "/panel/fiziki-deneme/konu/yeni/",
+            {"subject_id": str(self.subject.pk), "name": "Parçada anlam"},
+        )
+        self.assertEqual(add.status_code, 302)
+        topic = Topic.objects.get(subject=self.subject, name="Parçada anlam")
+        rename = self.client.post(
+            f"/panel/fiziki-deneme/konu/{topic.pk}/",
+            {"subject_id": str(self.subject.pk), "name": "Sözcükte anlam"},
+        )
+        self.assertEqual(rename.status_code, 302)
+        topic.refresh_from_db()
+        self.assertEqual(topic.name, "Sözcükte anlam")
+        doomed = _question(topic, "pe_del_topic", "Silinecek soru", "A")
+        delete = self.client.post(f"/panel/fiziki-deneme/konu/{topic.pk}/sil/")
+        self.assertEqual(delete.status_code, 302)
+        self.assertFalse(Topic.objects.filter(pk=topic.pk).exists())
+        self.assertFalse(Question.objects.filter(pk=doomed.pk).exists())
+        ensure_ilkokul_curriculum()
+        seed = Topic.objects.get(slug="ilk-tr-okuma")
+        self.client.post(f"/panel/fiziki-deneme/konu/{seed.pk}/sil/")
+        seed.refresh_from_db()
+        self.assertFalse(seed.is_active)
+        self.client.get("/panel/fiziki-deneme/soru/")
+        seed.refresh_from_db()
+        self.assertFalse(seed.is_active)
+
+    def test_float_image_stays_on_its_page_and_prints(self):
+        import tempfile
+
+        from django.test import override_settings
+
+        from content.models import PrintExamFloatImage
+
+        exam = PrintExam.objects.create(
+            public_token="floatimg001",
+            title="Serbest görsel",
+            grade=4,
+        )
+        q = _question(self.topic, "float_q1", "Serbest görsel sorusu")
+        PrintExamItem.objects.create(exam=exam, question=q, number=1)
+        buf = BytesIO()
+        Image.new("RGB", (40, 20), (30, 90, 180)).save(buf, format="PNG")
+        upload = SimpleUploadedFile("serbest.png", buf.getvalue(), content_type="image/png")
+        with tempfile.TemporaryDirectory() as media:
+            with override_settings(MEDIA_ROOT=media):
+                added = self.client.post(
+                    f"/panel/fiziki-deneme/{exam.pk}/serbest-gorsel/",
+                    {"page_key": "q-1", "booklet_kind": "A", "image": upload},
+                )
+                self.assertEqual(added.status_code, 200)
+                payload = added.json()
+                self.assertTrue(payload["ok"])
+                image_id = payload["image"]["id"]
+                moved = self.client.post(
+                    f"/panel/fiziki-deneme/{exam.pk}/serbest-gorsel/{image_id}/",
+                    data='{"x_mm": 22, "y_mm": 36, "w_mm": 48, "h_mm": 24}',
+                    content_type="application/json",
+                )
+                self.assertEqual(moved.status_code, 200)
+                row = PrintExamFloatImage.objects.get(pk=image_id)
+                self.assertEqual(row.page_key, "q-1")
+                self.assertEqual(row.x_mm, 22)
+                self.assertEqual(row.w_mm, 48)
+                book = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+                self.assertContains(book, "Serbest Görsel Ekle")
+                self.assertContains(book, 'data-float-page="q-1"')
+                self.assertContains(book, f'data-float-id="{image_id}"')
+                self.assertContains(book, "left:22")
+                self.assertNotContains(book, "left:22,")
+                self.assertContains(book, "print-exam-image-edit.js")
+                edited = BytesIO()
+                Image.new("RGB", (30, 30), (200, 40, 40)).save(edited, format="PNG")
+                replaced = self.client.post(
+                    f"/panel/fiziki-deneme/{exam.pk}/serbest-gorsel/{image_id}/dosya/",
+                    {
+                        "image": SimpleUploadedFile(
+                            "duzenlenen.png",
+                            edited.getvalue(),
+                            content_type="image/png",
+                        )
+                    },
+                )
+                self.assertEqual(replaced.status_code, 200)
+                self.assertTrue(replaced.json()["ok"])
+                gone = self.client.post(
+                    f"/panel/fiziki-deneme/{exam.pk}/serbest-gorsel/{image_id}/sil/"
+                )
+                self.assertEqual(gone.status_code, 200)
+                self.assertFalse(PrintExamFloatImage.objects.filter(pk=image_id).exists())
+
+    def test_question_image_can_be_added_and_edited_in_panel(self):
+        import tempfile
+
+        from django.test import override_settings
+
+        buf = BytesIO()
+        Image.new("RGB", (36, 24), (20, 80, 160)).save(buf, format="PNG")
+        first = SimpleUploadedFile("soru.png", buf.getvalue(), content_type="image/png")
+        edited = BytesIO()
+        Image.new("RGB", (28, 28), (180, 40, 40)).save(edited, format="PNG")
+        second = SimpleUploadedFile(
+            "duzenlenen.png", edited.getvalue(), content_type="image/png"
+        )
+        with tempfile.TemporaryDirectory() as media:
+            with override_settings(MEDIA_ROOT=media):
+                form = self.client.get(
+                    f"/panel/fiziki-deneme/soru/{self.q1.pk}/"
+                )
+                self.assertEqual(form.status_code, 200)
+                self.assertContains(form, "Serbest Görsel Ekle")
+                self.assertContains(form, "Görseli Düzenle")
+                self.assertContains(form, "print-exam-image-edit.js")
+                self.assertContains(form, "pe-image-edit-bootstrap")
+                added = self.client.post(
+                    f"/panel/fiziki-deneme/soru/{self.q1.pk}/gorsel/",
+                    {"field": "image", "image": first},
+                )
+                self.assertEqual(added.status_code, 200)
+                self.assertTrue(added.json()["ok"])
+                self.q1.refresh_from_db()
+                self.assertTrue(self.q1.image)
+                saved = self.client.post(
+                    f"/panel/fiziki-deneme/soru/{self.q1.pk}/gorsel/",
+                    {"field": "image", "image": second},
+                )
+                self.assertEqual(saved.status_code, 200)
+                self.assertTrue(saved.json()["ok"])
+                self.q1.refresh_from_db()
+                exam = PrintExam.objects.create(
+                    public_token="qimgbook01",
+                    title="Soru görseli",
+                    grade=4,
+                )
+                PrintExamItem.objects.create(exam=exam, question=self.q1, number=1)
+                book = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+                self.assertContains(book, f'data-question-id="{self.q1.pk}"')
+                self.assertContains(book, 'data-image-field="image"')
+                self.assertContains(book, "questionImageUrlTpl")
+                kpss = Subject.objects.create(
+                    slug="tarih-qimg",
+                    name="Tarih",
+                    content_bank=Subject.BANK_KPSS,
+                )
+                kpss_topic = Topic.objects.create(
+                    subject=kpss, slug="tarih_qimg", name="Temel"
+                )
+                other = _question(kpss_topic, "kpss_qimg", "KPSS")
+                blocked = self.client.post(
+                    f"/panel/fiziki-deneme/soru/{other.pk}/gorsel/",
+                    {
+                        "field": "image",
+                        "image": SimpleUploadedFile(
+                            "x.png", buf.getvalue(), content_type="image/png"
+                        ),
+                    },
+                )
+                self.assertEqual(blocked.status_code, 404)
+                svg = self.client.post(
+                    f"/panel/fiziki-deneme/soru/{self.q1.pk}/gorsel/",
+                    {
+                        "field": "image",
+                        "image": SimpleUploadedFile(
+                            "x.png",
+                            b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+                            content_type="image/svg+xml",
+                        ),
+                    },
+                )
+                self.assertEqual(svg.status_code, 400)
+                self.assertFalse(svg.json()["ok"])
+
+
+class PrintExamCurriculumTests(TestCase):
+    def test_din_kulturu_seeded_between_sosyal_and_ingilizce(self):
+        ensure_ilkokul_curriculum()
+        names = list(
+            Subject.objects.filter(content_bank=Subject.BANK_ILKOKUL)
+            .order_by("sort_order", "name")
+            .values_list("name", flat=True)
+        )
+        self.assertIn("Din Kültürü", names)
+        self.assertLess(names.index("Sosyal Bilgiler"), names.index("Din Kültürü"))
+        self.assertLess(names.index("Din Kültürü"), names.index("İngilizce"))
+        self.assertLess(
+            subject_sort_key("ilk-din", "Din Kültürü")[0],
+            subject_sort_key("ilk-ingilizce", "İngilizce")[0],
+        )
+
+
+class PrintExamAnswerKeyTests(TestCase):
+    def test_parse_compact_and_numbered(self):
+        from content.print_exam.answer_key import compact_answer_key, parse_answer_key
+
+        self.assertEqual(parse_answer_key("ABCD", 4), {"1": "A", "2": "B", "3": "C", "4": "D"})
+        self.assertEqual(parse_answer_key("1-A 2-C 3-B", 5), {"1": "A", "2": "C", "3": "B"})
+        self.assertEqual(parse_answer_key("AB-D", 4), {"1": "A", "2": "B", "4": "D"})
+        self.assertEqual(compact_answer_key({"1": "A", "3": "C"}, 3), "A-C")
+
+    def test_embedded_jpeg_from_pdf(self):
+        from content.print_exam.pdf_pages import extract_embedded_images, looks_like_pdf
+
+        buf = BytesIO()
+        Image.new("RGB", (220, 220), "white").save(buf, format="JPEG", quality=90)
+        jpeg = buf.getvalue()
+        pdf = b"%PDF-1.4\n" + jpeg + b"\n%%EOF"
+        self.assertTrue(looks_like_pdf(pdf))
+        pages = extract_embedded_images(pdf)
+        self.assertEqual(len(pages), 1)
+        self.assertEqual(pages[0][0], "image/jpeg")
+
+    def test_parse_extracted_questions_ignores_cover(self):
+        from content.print_exam.pdf_ingest import parse_extracted_questions
+
+        raw = '{"sorular":[{"ders":"Matematik","konu":"Kesirlerle işlemler","soru_metni":"3/4 + 1/4 kaçtır?","A":"1","B":"1/2","C":"1","D":"2","E":"0","dogru":""}]}'
+        rows = parse_extracted_questions(raw)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["ders"], "Matematik")
+        self.assertEqual(rows[0]["dogru"], "")
+
+    def test_pdf_scan_uses_subject_not_default_turkce(self):
+        from content.print_exam.pdf_ingest import (
+            match_ilkokul_topic,
+            resolve_scan_fields,
+        )
+
+        ensure_ilkokul_curriculum()
+        default = Topic.objects.get(slug="ilk-tr-okuma")
+        math = match_ilkokul_topic("Matematik", "Kesirlerle işlemler", default)
+        self.assertEqual(math.subject.name, "Matematik")
+        self.assertIn("Kesir", math.name)
+        ders, konu = resolve_scan_fields(
+            {"ders": "", "konu": "", "stem": "Verilen kesirlerden hangisi 1/2’ye eşittir?"},
+            "Matematik",
+            "Kesirlerle işlemler",
+        )
+        self.assertEqual(ders, "Matematik")
+        self.assertEqual(konu, "Kesirlerle işlemler")
+        inferred = match_ilkokul_topic(
+            "",
+            "",
+            default,
+            stem="3/4 ile 1/4 kesirlerinin toplamı kaçtır?",
+        )
+        self.assertEqual(inferred.subject.name, "Matematik")
+
+
+class PrintExamKeyAndBulkTests(TestCase):
+    def setUp(self):
+        self.subject = Subject.objects.create(
+            slug="turkce",
+            name="Türkçe",
+            content_bank=Subject.BANK_ILKOKUL,
+        )
+        self.topic = Topic.objects.create(
+            subject=self.subject, slug="okuma", name="Okuma"
+        )
+        self.q1 = _question(self.topic, "pe_q1", "Soru bir", "A")
+        self.q2 = _question(self.topic, "pe_q2", "Soru iki", "B")
+        self.staff = User.objects.create_user(
+            "admin", "a@x.com", "x", is_staff=True, is_active=True
+        )
+        self.client = Client()
+        self.client.force_login(self.staff)
+        self.exam = PrintExam.objects.create(
+            public_token=new_print_exam_token(),
+            title="Anahtar",
+            grade=4,
+            is_published=True,
+        )
+        replace_exam_questions(self.exam, ["pe_q1", "pe_q2"])
+
+    def test_answer_key_overrides_question_correct(self):
+        report = grade_print_exam(self.exam, {"1": "B", "2": "B"})
+        self.assertEqual(report["correct"], 1)
+        self.exam.answer_key = {"1": "B", "2": "B"}
+        self.exam.save(update_fields=["answer_key"])
+        keyed = grade_print_exam(self.exam, {"1": "B", "2": "B"})
+        self.assertEqual(keyed["correct"], 2)
+
+    def test_panel_saves_key_and_bulk_reads_form(self):
+        post = self.client.post(
+            f"/panel/fiziki-deneme/{self.exam.pk}/anahtar/",
+            {"answer_key_text": "BA"},
+        )
+        self.assertEqual(post.status_code, 302)
+        self.exam.refresh_from_db()
+        self.assertEqual(self.exam.answer_key.get("1"), "B")
+        self.assertEqual(self.exam.answer_key.get("2"), "A")
+        png = BytesIO()
+        render_canonical_form_png(
+            question_count=2, filled={1: "B", 2: "A"}, student_no="0007"
+        ).save(png, format="PNG")
+        upload = SimpleUploadedFile("f1.png", png.getvalue(), content_type="image/png")
+        bulk = self.client.post(
+            f"/panel/fiziki-deneme/{self.exam.pk}/toplu-oku/",
+            {"form_photos": upload},
+        )
+        self.assertEqual(bulk.status_code, 302)
+        scan = PrintExamScan.objects.get(exam=self.exam)
+        self.assertEqual(scan.answers.get("1"), "B")
+        self.assertEqual(scan.topic_report.get("correct"), 2)
+
+    def test_pdf_ingest_mocked(self):
+        from unittest.mock import patch
+
+        created = [_question(self.topic, "ilk_pdf1", "Kırılmış soru metni burada", "C")]
+        with patch(
+            "content.print_exam.ingest_views.gemini_configured", return_value=True
+        ), patch(
+            "content.print_exam.ingest_views.ingest_upload", return_value=created
+        ):
+            upload = SimpleUploadedFile(
+                "kitap.pdf", b"%PDF-1.4 test", content_type="application/pdf"
+            )
+            resp = self.client.post(
+                "/panel/fiziki-deneme/soru/pdf/",
+                {"booklet": upload, "topic_id": str(self.topic.pk)},
+            )
+        self.assertEqual(resp.status_code, 302)
+
+
+class PrintExamDemoSeedTests(TestCase):
+    def test_five_questions_per_ilkokul_subject(self):
+        from collections import Counter
+
+        from content.print_exam.demo import seed_ilkokul_print_demo
+
+        exam = seed_ilkokul_print_demo()
+        self.assertEqual(exam.question_count, 65)
+        names = Counter(
+            PrintExamItem.objects.filter(exam=exam).values_list(
+                "question__topic__subject__name", flat=True
+            )
+        )
+        expected = {
+            "Türkçe": 15,
+            "Matematik": 15,
+            "Fen Bilimleri": 15,
+            "Sosyal Bilgiler": 10,
+            "Din Kültürü": 5,
+            "İngilizce": 5,
+        }
+        for ders, n in expected.items():
+            self.assertEqual(names[ders], n, ders)
+        self.assertEqual(len(exam.answer_key), 65)
+        client = Client()
+        User.objects.create_superuser("demo", "d@x.y", "demo")
+        client.login(username="demo", password="demo")
+        book = client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+        self.assertContains(book, "q-sheet-head")
+        self.assertContains(book, "booklet-cols")
+        self.assertContains(book, "q-num")
+        self.assertContains(book, "Diğer Sayfaya Geçiniz")
+        self.assertContains(book, "TÜRKÇE TESTİ")
+        self.assertContains(book, "MATEMATİK TESTİ")
+        self.assertContains(book, "is-row")
+        html = book.content.decode()
+        turkce_page = html.split("TÜRKÇE TESTİ", 1)[1].split("MATEMATİK TESTİ", 1)[0]
+        self.assertIn("Güneş doğunca kuşlar öter", turkce_page)
+        self.assertNotIn("36 + 27", turkce_page)
+        self.assertIn('class="q-num">1.', turkce_page)
+        mat_page = html.split("MATEMATİK TESTİ", 1)[1].split("FEN BİLİMLERİ TESTİ", 1)[0]
+        self.assertIn('class="q-num">1.', mat_page)
+        self.assertNotIn('class="q-num">16.', mat_page)
+        ing_page = html.split("İNGİLİZCE TESTİ", 1)[1].split("TEST BİTTİ", 1)[0]
+        self.assertIn('class="q-num">1.', ing_page)
+        self.assertNotIn('class="q-num">61.', ing_page)
+        self.assertContains(book, "Güneş doğunca kuşlar öter")
+        self.assertNotContains(book, "E)")
+
+
+class PrintExamSheetTests(TestCase):
+    def test_booklet_has_no_filler_pages(self):
+        from content.print_exam.sheets import booklet_sheet_plan
+
+        pages, blanks, total = booklet_sheet_plan([object()] * 9)
+        self.assertEqual(len(pages), 2)
+        self.assertEqual(blanks, 0)
+        self.assertEqual(total, len(pages) + 3)
+
+    def test_each_subject_starts_on_new_page(self):
+        from content.print_exam.sheets import chunk_question_sheets
+
+        rows = (
+            [{"subject": "Türkçe", "number": n} for n in range(1, 6)]
+            + [{"subject": "Matematik", "number": n} for n in range(6, 11)]
+            + [{"subject": "Fen Bilimleri", "number": n} for n in range(11, 16)]
+        )
+        pages = chunk_question_sheets(rows)
+        self.assertEqual(len(pages), 3)
+        for page in pages:
+            subjects = {row["subject"] for row in page}
+            self.assertEqual(len(subjects), 1)
+        self.assertEqual(pages[0][0]["subject"], "Türkçe")
+        self.assertEqual(pages[1][0]["subject"], "Matematik")
+        self.assertEqual(pages[2][0]["subject"], "Fen Bilimleri")
+
+    def test_subject_start_and_continuation_headers(self):
+        from content.print_exam.sheets import decorate_question_pages
+
+        pages = [
+            [
+                {"subject": "Türkçe", "number": 1},
+                {"subject": "Türkçe", "number": 2},
+            ],
+            [
+                {"subject": "Türkçe", "number": 3},
+                {"subject": "Matematik", "number": 4},
+            ],
+            [{"subject": "Matematik", "number": 5}],
+        ]
+        decorated = decorate_question_pages(pages)
+        self.assertTrue(decorated[0]["is_start"])
+        self.assertEqual(decorated[0]["banner"], "TÜRKÇE TESTİ")
+        self.assertFalse(decorated[1]["is_start"])
+        self.assertEqual(decorated[1]["banner"], "TÜRKÇE TESTİ")
+        self.assertFalse(decorated[2]["is_start"])
+        self.assertEqual(decorated[2]["banner"], "MATEMATİK TESTİ")
+
+    def test_option_layout_short_row_long_grid(self):
+        from content.print_exam.booklet import option_layout
+
+        self.assertEqual(option_layout(["Güneş", "doğunca", "kuşlar", "öter"]), "row")
+        self.assertEqual(
+            option_layout(["büyük – iri", "sıcak – soğuk", "ev – yurt", "güzel – hoş"]),
+            "grid",
+        )
+        self.assertEqual(option_layout(["53", "63", "73", "62"]), "row")
+        self.assertEqual(
+            option_layout(
+                [
+                    r"$\dfrac{1}{6}$",
+                    r"$\dfrac{2}{6}$",
+                    r"$\dfrac{3}{4}$",
+                    r"$\dfrac{1}{4}$",
+                ]
+            ),
+            "row",
+        )
+        self.assertEqual(
+            option_layout(
+                [
+                    "Fatih Sultan Mehmet",
+                    "Mustafa Kemal Atatürk",
+                    "Kanuni Sultan Süleyman",
+                    "Yavuz Sultan Selim",
+                ]
+            ),
+            "grid",
+        )
+
+    def test_max_seventy_questions_fit_optical_page(self):
+        from content.print_exam.constants import MAX_QUESTIONS, PAGE_H_MM, PAGE_W_MM
+        from content.print_exam.omr_form import (
+            FID_INSET_MM,
+            FID_SIZE_MM,
+            GRID_TOP_MM,
+            build_bubble_layout,
+        )
+        from content.print_exam.sheets import booklet_sheet_plan
+
+        self.assertEqual(MAX_QUESTIONS, 70)
+        layout = build_bubble_layout(70)
+        self.assertEqual(len(layout.centers), 70)
+        bottom = PAGE_H_MM - FID_INSET_MM - FID_SIZE_MM
+        for opts in layout.centers.values():
+            for x, y in opts.values():
+                self.assertGreaterEqual(x, 8)
+                self.assertLessEqual(x, PAGE_W_MM - 8)
+                self.assertGreaterEqual(y, GRID_TOP_MM)
+                self.assertLessEqual(y, bottom)
+        grouped = build_bubble_layout(
+            70,
+            [("Türkçe", list(range(1, 26))), ("Matematik", list(range(26, 71)))],
+        )
+        self.assertEqual(len(grouped.centers), 70)
+        pages, blanks, total = booklet_sheet_plan([object()] * 70)
+        self.assertEqual(len(pages), 9)
+        self.assertEqual(blanks, 0)
+        self.assertEqual(total, 12)
+
+    def test_din_and_english_have_separate_optical_columns(self):
+        from content.print_exam.omr_form import (
+            RIGHT_TIMING_X,
+            build_bubble_layout,
+            optical_form_svg,
+        )
+
+        groups = [
+            ("Türkçe", list(range(1, 16))),
+            ("Matematik", list(range(16, 31))),
+            ("Fen Bilimleri", list(range(31, 46))),
+            ("Sosyal Bilgiler", list(range(46, 56))),
+            ("Din Kültürü", list(range(56, 61))),
+            ("İngilizce", list(range(61, 66))),
+        ]
+        layout = build_bubble_layout(65, groups)
+        self.assertEqual(
+            [name for name, _nums in layout.groups],
+            [name for name, _nums in groups],
+        )
+        self.assertEqual(len(layout.headers), 6)
+        last_d = layout.centers[61]["D"]
+        self.assertGreaterEqual(RIGHT_TIMING_X - (last_d[0] + layout.radius), 2.8)
+        svg = optical_form_svg(
+            question_count=65,
+            qr_url="http://127.0.0.1:8000/optik/sepcols01/",
+            title="4. Sınıf Deneme Sınavı",
+            groups=groups,
+        )
+        self.assertIn("DİN KÜLTÜRÜ", svg)
+        self.assertIn("İNGİLİZCE", svg)
+        self.assertNotIn("DİN / İNGİLİZCE", svg)
+        filled = {n: "B" for n in range(1, 66)}
+        image = render_canonical_form_png(
+            question_count=65, filled=filled, groups=groups
+        )
+        read = read_optical_form(image, question_count=65, groups=groups)
+        self.assertEqual(read["answers"].get("56"), "B")
+        self.assertEqual(read["answers"].get("61"), "B")
+
+    def test_autofill_and_separate_answer_key_pages(self):
+        from content.print_exam.assemble import autofill_question_ids, replace_questions_preserving_key
+        from content.print_exam.bank import ensure_ilkokul_curriculum
+
+        ensure_ilkokul_curriculum()
+        turkce = Subject.objects.get(slug="ilk-turkce")
+        topic = turkce.topics.first()
+        for i in range(3):
+            _question(topic, f"fill_tr_{i}", f"Dolgu sorusu {i}", "B")
+        exam = PrintExam.objects.create(
+            public_token="autofilltok1",
+            title="Doldur",
+            grade=4,
+        )
+        ids = autofill_question_ids(exam, "ilk-turkce")
+        self.assertGreaterEqual(len(ids), 3)
+        replace_questions_preserving_key(exam, ids)
+        self.assertEqual(exam.items.count(), len(ids))
+        client = Client()
+        User.objects.create_superuser("fill", "f@x.y", "fill")
+        client.login(username="fill", password="fill")
+        book = client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+        self.assertNotContains(book, "Cevap anahtarı ·")
+        exam.print_options = {"include_answer_key": True, "include_solutions": True}
+        exam.save(update_fields=["print_options"])
+        keyed = client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+        self.assertContains(keyed, "Cevap anahtarı ·")
+        self.assertContains(keyed, "öğrenci kitapçığına eklenmez")
+        html = keyed.content.decode()
+        question_html = html.split("optical-page", 1)[0]
+        self.assertNotIn("Cevap anahtarı ·", question_html)
+
+    def test_ab_booklets_keep_same_questions_different_order(self):
+        from content.print_exam.assemble import (
+            booklet_public_ids,
+            replace_questions_preserving_key,
+        )
+        from content.print_exam.bank import ensure_ilkokul_curriculum
+        from content.print_exam.booklet import booklet_questions
+        from content.print_exam.grading import grade_print_exam
+
+        ensure_ilkokul_curriculum()
+        turkce = Subject.objects.get(slug="ilk-turkce")
+        topic = turkce.topics.first()
+        ids = []
+        letters = ["A", "B", "C", "D", "A"]
+        for i, letter in enumerate(letters):
+            q = _question(topic, f"abkit_{i}", f"AB sorusu {i}", letter)
+            ids.append(q.public_id)
+        exam = PrintExam.objects.create(
+            public_token="abbooklet1",
+            title="AB kitapçık",
+            grade=4,
+            print_options={"make_ab_booklets": True},
+        )
+        replace_questions_preserving_key(exam, ids)
+        a_ids = booklet_public_ids(exam, "A")
+        b_ids = booklet_public_ids(exam, "B")
+        self.assertEqual(a_ids, ids)
+        self.assertEqual(sorted(b_ids), sorted(ids))
+        self.assertNotEqual(b_ids, a_ids)
+        self.assertEqual(booklet_public_ids(exam, "B"), b_ids)
+        stored = list(
+            PrintExamItem.objects.filter(exam=exam)
+            .order_by("number")
+            .values_list("question__public_id", flat=True)
+        )
+        self.assertEqual(stored, ids)
+        a_rows = booklet_questions(exam, "A")
+        b_rows = booklet_questions(exam, "B")
+        self.assertEqual([r["question"].public_id for r in a_rows], a_ids)
+        self.assertEqual([r["question"].public_id for r in b_rows], b_ids)
+        self.assertEqual(a_rows[0]["display_number"], 1)
+        self.assertEqual(b_rows[0]["display_number"], 1)
+        b_answers = {
+            str(i): row["question"].correct_option for i, row in enumerate(b_rows, start=1)
+        }
+        report = grade_print_exam(exam, b_answers, booklet_kind="B")
+        self.assertEqual(report["correct"], 5)
+        self.assertEqual(report["booklet_kind"], "B")
+        client = Client()
+        User.objects.create_superuser("abkit", "a@x.y", "abkit")
+        client.login(username="abkit", password="abkit")
+        a_book = client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
+        b_book = client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/?kitapcik=B")
+        self.assertContains(a_book, "kitapçık A")
+        self.assertContains(b_book, "kitapçık B")
+        self.assertContains(a_book, f"/panel/fiziki-deneme/{exam.pk}/kapak/?kitapcik=A")
+        self.assertContains(b_book, f"/panel/fiziki-deneme/{exam.pk}/kapak/?kitapcik=B")
+        a_cover = client.get(f"/panel/fiziki-deneme/{exam.pk}/kapak/?kitapcik=A")
+        b_cover = client.get(f"/panel/fiziki-deneme/{exam.pk}/kapak/?kitapcik=B")
+        self.assertEqual(a_cover.status_code, 200)
+        self.assertEqual(b_cover.status_code, 200)
+        self.assertNotEqual(a_cover.content, b_cover.content)
+        self.assertNotContains(a_book, "pe-kind-badge")
+        self.assertNotContains(b_book, "pe-kind-badge")
+        self.assertEqual(a_cover["Content-Type"], "image/jpeg")
+        self.assertContains(a_book, a_rows[0]["question"].stem)
+        self.assertContains(b_book, b_rows[0]["question"].stem)
+
+    def test_cover_art_keeps_original_bytes(self):
+        from content.print_exam.cover_art import COVER_ART_PATH, render_cover_image
+
+        class _ArtExam:
+            question_count = 65
+            duration_minutes = 90
+
+        payload, content_type = render_cover_image(_ArtExam(), "A")
+        self.assertEqual(content_type, "image/jpeg")
+        self.assertEqual(payload, COVER_ART_PATH.read_bytes())
+        changed, _ = render_cover_image(_ArtExam(), "B")
+        self.assertNotEqual(changed, payload)
+
+    def test_fiducials_clear_trim_edge(self):
+        from content.print_exam.constants import PAGE_H_MM, PAGE_W_MM
+        from content.print_exam.omr_form import FID_INSET_MM, fiducials
+
+        self.assertGreaterEqual(FID_INSET_MM, 8)
+        for fid in fiducials():
+            self.assertGreaterEqual(fid.x, 8)
+            self.assertGreaterEqual(fid.y, 8)
+            self.assertLessEqual(fid.x + fid.size, PAGE_W_MM - 8)
+            self.assertLessEqual(fid.y + fid.size, PAGE_H_MM - 8)

@@ -89,23 +89,35 @@ class ContentPackView(APIView):
                 status=403,
             )
 
-        subjects_qs = Subject.objects.filter(is_active=True).prefetch_related(
-            "topics"
+        subjects_qs = (
+            Subject.objects.filter(is_active=True)
+            .kpss_bank()
+            .prefetch_related("topics")
         )
         questions = (
-            Question.objects.filter(is_published=True, topic__is_active=True)
+            Question.objects.filter(
+                is_published=True,
+                topic__is_active=True,
+                topic__subject__content_bank=Subject.BANK_KPSS,
+            )
             .select_related("topic", "topic__subject", "scenario")
             .order_by("public_id")
         )
         tests = (
-            TopicTest.objects.filter(is_published=True, topic__is_active=True)
+            TopicTest.objects.filter(
+                is_published=True,
+                topic__is_active=True,
+                topic__subject__content_bank=Subject.BANK_KPSS,
+            )
             .prefetch_related("questions")
             .select_related("topic")
             .order_by("-created_at")
         )
         lessons = (
             TopicLesson.objects.filter(
-                is_published=True, topic__is_active=True
+                is_published=True,
+                topic__is_active=True,
+                topic__subject__content_bank=Subject.BANK_KPSS,
             )
             .select_related("topic")
             .order_by("sort_order", "id")
@@ -131,18 +143,26 @@ class ContentCatalogView(APIView):
     permission_classes = []
 
     def get(self, request):
-        subjects_qs = Subject.objects.filter(is_active=True).prefetch_related(
-            "topics"
+        subjects_qs = (
+            Subject.objects.filter(is_active=True)
+            .kpss_bank()
+            .prefetch_related("topics")
         )
         tests = (
-            TopicTest.objects.filter(is_published=True, topic__is_active=True)
+            TopicTest.objects.filter(
+                is_published=True,
+                topic__is_active=True,
+                topic__subject__content_bank=Subject.BANK_KPSS,
+            )
             .prefetch_related("questions")
             .select_related("topic")
             .order_by("-created_at")
         )
         lessons = (
             TopicLesson.objects.filter(
-                is_published=True, topic__is_active=True
+                is_published=True,
+                topic__is_active=True,
+                topic__subject__content_bank=Subject.BANK_KPSS,
             )
             .select_related("topic")
             .order_by("sort_order", "id")
@@ -953,9 +973,10 @@ class PublishedTestsView(APIView):
     permission_classes = []
 
     def get(self, request):
-        qs = TopicTest.objects.filter(is_published=True).prefetch_related(
-            "questions"
-        )
+        qs = TopicTest.objects.filter(
+            is_published=True,
+            topic__subject__content_bank=Subject.BANK_KPSS,
+        ).prefetch_related("questions")
         return Response(TopicTestSerializer(qs, many=True).data)
 
 
@@ -964,7 +985,11 @@ class CurriculumView(APIView):
     permission_classes = []
 
     def get(self, request):
-        qs = Subject.objects.filter(is_active=True).prefetch_related("topics")
+        qs = (
+            Subject.objects.filter(is_active=True)
+            .kpss_bank()
+            .prefetch_related("topics")
+        )
         return Response(SubjectSerializer(qs, many=True).data)
 
 

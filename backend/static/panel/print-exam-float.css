@@ -1,0 +1,99 @@
+/* Kitapçık serbest görsel — sayfa içi katman; baskıda yalnız görsel kalır. */
+.sheet {
+  isolation: isolate;
+}
+.pe-float {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+.pe-float img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+.pe-float-ui {
+  display: none;
+}
+.pe-float.is-selected {
+  outline: 1px solid #2b6cff;
+  outline-offset: 0;
+}
+.pe-float.is-selected .pe-float-ui {
+  display: block;
+}
+.pe-float-edit {
+  position: absolute;
+  left: 50%;
+  top: -28px;
+  z-index: 2;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 6px;
+  background: #1a2744;
+  color: #fff;
+  font: 600 11px/1.2 Outfit, Arial, sans-serif;
+  padding: 4px 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pe-float-del {
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #d32f2f;
+  color: #fff;
+  font: 700 13px/20px Arial, sans-serif;
+  cursor: pointer;
+}
+.pe-float-h {
+  position: absolute;
+  z-index: 2;
+  width: 9px;
+  height: 9px;
+  background: #fff;
+  border: 1px solid #2b6cff;
+  box-sizing: border-box;
+}
+.pe-float-h[data-dir="nw"] { left: -5px; top: -5px; cursor: nwse-resize; }
+.pe-float-h[data-dir="ne"] { right: -5px; top: -5px; cursor: nesw-resize; }
+.pe-float-h[data-dir="sw"] { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.pe-float-h[data-dir="se"] { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.pe-float-h[data-dir="n"] { left: 50%; top: -5px; margin-left: -4px; cursor: ns-resize; }
+.pe-float-h[data-dir="s"] { left: 50%; bottom: -5px; margin-left: -4px; cursor: ns-resize; }
+.pe-float-h[data-dir="w"] { left: -5px; top: 50%; margin-top: -4px; cursor: ew-resize; }
+.pe-float-h[data-dir="e"] { right: -5px; top: 50%; margin-top: -4px; cursor: ew-resize; }
+
+.sheet.is-float-active {
+  outline: 2px solid rgba(43, 108, 255, 0.35);
+  outline-offset: -2px;
+}
+
+@media print {
+  .pe-float-ui,
+  .pe-float-del,
+  .pe-float-edit,
+  .pe-float-h,
+  .sheet.is-float-active {
+    display: none !important;
+    outline: none !important;
+  }
+  .pe-float,
+  .pe-float.is-selected {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}

@@ -1,0 +1,42 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optik form · {{ exam.title }}</title>
+  <link rel="stylesheet" href="{% static 'panel/print-exam-scan.css' %}?v=1">
+</head>
+<body>
+  <main class="wrap">
+    <h1>{{ exam.title }}</h1>
+    <p class="meta">
+      {{ exam.get_grade_display }}{% if exam.classroom %} · {{ exam.classroom }}{% endif %}
+      {% if exam.school_name %} · {{ exam.school_name }}{% endif %}
+    </p>
+    <p class="hint">Son sayfadaki optik formu düz, gölgesiz ve dört siyah köşe görünecek şekilde çekin. Karnede ders/konu analizi çıkar.</p>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label for="student_name">Öğrenci adı (isteğe bağlı)</label>
+      <input id="student_name" type="text" name="student_name" maxlength="120" autocomplete="name">
+      <div class="cam">
+        <video id="scan-video" autoplay playsinline class="is-hidden" style="display:block;"></video>
+        <img id="scan-preview" alt="" class="is-hidden" style="display:none;">
+      </div>
+      <canvas id="scan-canvas" hidden></canvas>
+      <div class="actions">
+        <button type="button" id="scan-start" class="ghost">Kamerayı aç</button>
+        <button type="button" id="scan-snap" class="ghost">Çek</button>
+        <label class="file-btn ghost">
+          Dosya seç
+          <input id="form_photo" type="file" name="form_photo" accept="image/*" capture="environment" required hidden>
+        </label>
+        <button type="submit">Karnesini çıkar</button>
+      </div>
+    </form>
+  </main>
+  <style>.is-hidden{display:none !important;}</style>
+  <script src="{% static 'panel/print-exam-scan.js' %}?v=1"></script>
+</body>
+</html>
