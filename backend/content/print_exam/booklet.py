@@ -150,6 +150,16 @@ def option_layout(texts: list[str], *, visual: bool = False) -> str:
     return "stack"
 
 
+def _stem_parts(q: Question) -> tuple[str, str]:
+    top = (q.stem or "").strip()
+    bot = (getattr(q, "stem_below", "") or "").strip()
+    if bot:
+        return top, bot
+    if q.image and q.stem_image_position == "above":
+        return "", top
+    return top, ""
+
+
 def question_print_row(
     q: Question,
     *,
@@ -175,10 +185,15 @@ def question_print_row(
             map_uri = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
         except Exception:
             map_uri = ""
-    layout = option_layout(
-        [opt["text"] for opt in options],
-        visual=bool(q.options_are_images),
+    layout = (
+        "table"
+        if q.option_table in (Question.OPTION_TABLE_DUAL, Question.OPTION_TABLE_TRIPLE)
+        else option_layout(
+            [opt["text"] for opt in options],
+            visual=bool(q.options_are_images),
+        )
     )
+    stem_above, stem_below = _stem_parts(q)
     return {
         "number": display_number,
         "display_number": display_number,
@@ -187,6 +202,8 @@ def question_print_row(
         "subject_slug": q.topic.subject.slug,
         "topic": q.topic.name,
         "scenario_stem": scenario_stem,
+        "stem_above": stem_above,
+        "stem_below": stem_below,
         "options": options,
         "is_visual": q.options_are_images,
         "option_layout": layout,
@@ -201,10 +218,11 @@ def question_print_row(
 def booklet_questions(exam: PrintExam, kind: str = "A") -> list[dict]:
     from .assemble import ordered_items_for_booklet
 
-    from .layout import nudge_map
+    from .layout import image_box_map, nudge_map
 
     items = ordered_items_for_booklet(exam, kind)
     nudges = nudge_map(exam, kind)
+    img_boxes = image_box_map(exam, kind)
     rows: list[dict] = []
     last_scenario = None
     last_subject = None
@@ -228,6 +246,7 @@ def booklet_questions(exam: PrintExam, kind: str = "A") -> list[dict]:
         row["number"] = print_no
         row["item_number"] = item.number
         row["nudge_mm"] = nudges.get(q.public_id, 0)
+        row["image_box"] = img_boxes.get(q.public_id)
         rows.append(row)
     return rows
 

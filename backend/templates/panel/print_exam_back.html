@@ -1,7 +1,11 @@
 {% load static %}
 <article class="sheet pe-back" data-float-page="back">
   <div class="pe-back-stage">
-    <img class="pe-back-photo" src="{% static 'panel/print-exam-back.jpg' %}" alt="Arka kapak">
+    {% if exam.back_cover_image %}
+    <img class="pe-back-photo" src="{{ exam.back_cover_image.url }}" alt="Arka kapak">
+    {% else %}
+    <img class="pe-back-photo" src="{% url 'panel_print_exam_back' exam.id %}" alt="Arka kapak">
+    {% endif %}
     <div class="pe-back-qr-live" data-scan-url="{{ scan_url }}">
       {% if cover_qr %}{{ cover_qr|safe }}{% endif %}
     </div>

@@ -8,6 +8,7 @@ import uuid
 from content.models import Question, Subject, Topic
 
 from .bank import ensure_ilkokul_curriculum
+from .difficulty import classify_ilkokul_difficulty
 from .pdf_ingest import _fold, infer_ders, match_ilkokul_topic
 
 _TAG = re.compile(r"^#?ilkokul$", re.IGNORECASE)
@@ -118,14 +119,19 @@ def classify_ilkokul_topic(
     return match_ilkokul_topic(ders, "", default_ilkokul_topic(), stem=stem or "")
 
 
-def place_telegram_question_in_ilkokul(question: Question) -> Question:
-    """OCR kaydını ilkokul havuzuna taşır: ders, konu, A–D, ilk_ kimlik."""
+def place_telegram_question_in_ilkokul(
+    question: Question, caption: str = ""
+) -> Question:
+    """OCR kaydını ilkokul havuzuna taşır: ders, konu, seviye, A–D, ilk_ kimlik."""
     options = {
         "A": question.option_a or "",
         "B": question.option_b or "",
         "C": question.option_c or "",
         "D": question.option_d or "",
     }
+    question.difficulty = classify_ilkokul_difficulty(
+        question.stem or "", options, caption
+    )
     topic = classify_ilkokul_topic(question.stem or "", options)
     if topic is None:
         topic = default_ilkokul_topic()
@@ -138,15 +144,29 @@ def place_telegram_question_in_ilkokul(question: Question) -> Question:
         question.correct_option = ""
     if not (question.public_id or "").startswith("ilk_"):
         question.public_id = f"ilk_{uuid.uuid4().hex[:10]}"
+    from content.option_table_detect import detect_option_table
+
+    if question.option_table == Question.OPTION_TABLE_NONE:
+        detected_table, updated_stem = detect_option_table(
+            question.stem or "", options
+        )
+        if detected_table != Question.OPTION_TABLE_NONE:
+            question.option_table = detected_table
+            question.stem = updated_stem
     question.is_published = False
+    question.stem_image_position = Question.STEM_IMAGE_ABOVE
     question.save(
         update_fields=[
             "topic",
             "subtopic",
+            "stem",
             "option_e",
+            "option_table",
             "correct_option",
             "public_id",
             "is_published",
+            "difficulty",
+            "stem_image_position",
             "updated_at",
         ]
     )

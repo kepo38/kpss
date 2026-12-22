@@ -91,6 +91,11 @@ urlpatterns = [
         name="panel_print_exam_ab_option",
     ),
     path(
+        "fiziki-deneme/<int:exam_id>/filigran/",
+        panel_views.panel_print_exam_watermark,
+        name="panel_print_exam_watermark",
+    ),
+    path(
         "fiziki-deneme/<int:exam_id>/soru-yerlesim/",
         layout_views.panel_print_exam_question_layout,
         name="panel_print_exam_question_layout",
@@ -99,6 +104,11 @@ urlpatterns = [
         "fiziki-deneme/<int:exam_id>/kapak/",
         panel_views.panel_print_exam_cover,
         name="panel_print_exam_cover",
+    ),
+    path(
+        "fiziki-deneme/<int:exam_id>/arka-kapak/",
+        panel_views.panel_print_exam_back,
+        name="panel_print_exam_back",
     ),
     path(
         "fiziki-deneme/<int:exam_id>/serbest-gorsel/",

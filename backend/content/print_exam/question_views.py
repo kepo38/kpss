@@ -110,9 +110,42 @@ def _replace_question_file(question: Question, field: str, upload) -> None:
         stored.storage.delete(old_name)
 
 
+def _clear_question_file(question: Question, field: str) -> None:
+    current = getattr(question, field)
+    old_name = current.name if current else ""
+    storage = current.storage if current else None
+    setattr(question, field, "")
+    question.save(update_fields=[field])
+    if old_name and storage:
+        storage.delete(old_name)
+
+
 def _apply_question_post(request: HttpRequest, question: Question, topic: Topic) -> None:
+    from content.option_table_detect import attach_optcols_marker, strip_optcols_marker
+
     question.topic = topic
-    question.stem = (request.POST.get("stem") or "").strip()
+    raw_stem = (request.POST.get("stem") or "").strip()
+    opt_table = (request.POST.get("option_table") or Question.OPTION_TABLE_NONE).strip()
+    if opt_table not in {
+        Question.OPTION_TABLE_NONE,
+        Question.OPTION_TABLE_DUAL,
+        Question.OPTION_TABLE_TRIPLE,
+    }:
+        opt_table = Question.OPTION_TABLE_NONE
+    question.option_table = opt_table
+    if opt_table in {Question.OPTION_TABLE_DUAL, Question.OPTION_TABLE_TRIPLE}:
+        col_n = 2 if opt_table == Question.OPTION_TABLE_DUAL else 3
+        headers = [
+            (request.POST.get(f"table_header_{i}") or "").strip()[:32]
+            for i in range(1, col_n + 1)
+        ]
+        if any(headers):
+            question.stem = attach_optcols_marker(raw_stem, headers)
+        else:
+            question.stem = raw_stem
+    else:
+        question.stem = strip_optcols_marker(raw_stem)
+    question.stem_below = (request.POST.get("stem_below") or "").strip()
     question.subtopic = (topic.name or "")[:160]
     question.option_a = (request.POST.get("option_a") or "").strip()[:500]
     question.option_b = (request.POST.get("option_b") or "").strip()[:500]
@@ -123,6 +156,18 @@ def _apply_question_post(request: HttpRequest, question: Question, topic: Topic)
     question.correct_option = correct if correct in "ABCD" else ""
     question.solution = (request.POST.get("solution") or "").strip()
     question.is_published = request.POST.get("is_published") == "1"
+    level = (request.POST.get("difficulty") or "").strip()
+    if level in {
+        Question.DIFFICULTY_EASY,
+        Question.DIFFICULTY_MEDIUM,
+        Question.DIFFICULTY_HARD,
+    }:
+        question.difficulty = level
+    elif not question.pk:
+        question.difficulty = Question.DIFFICULTY_MEDIUM
+    if "stem_image_position" in request.POST:
+        pos = (request.POST.get("stem_image_position") or "").strip().lower()
+        question.stem_image_position = "above" if pos == "above" else "below"
     image = request.FILES.get("image")
     if image and not _raster_image_error(image):
         question.image = image
@@ -226,11 +271,12 @@ def panel_print_exam_question_edit(
             selected_subject_id or 0, selected_topic_id or 0
         )
         stem = (request.POST.get("stem") or "").strip()
+        stem_below = (request.POST.get("stem_below") or "").strip()
         if not subject_ok:
             messages.error(request, "İlkokul dersi seçin.")
         elif topic is None:
             messages.error(request, "Müfredat konusu seçin.")
-        elif not stem:
+        elif not stem and not stem_below:
             messages.error(request, "Soru metni gerekli.")
         elif request.FILES.get("image") and _raster_image_error(request.FILES.get("image")):
             messages.error(request, _raster_image_error(request.FILES.get("image")))
@@ -278,12 +324,23 @@ def panel_print_exam_question_edit(
         for row in exam_choices:
             row.already_in = row.id in added_by_exam
             row.added_at = added_by_exam.get(row.id)
+    from content.option_table_detect import extract_optcols_marker, strip_optcols_marker
+
+    stem_clean = strip_optcols_marker(question.stem) if question else ""
+    hdrs = extract_optcols_marker(question.stem) if question else []
+    table_headers = [
+        hdrs[0] if len(hdrs) > 0 else "",
+        hdrs[1] if len(hdrs) > 1 else "",
+        hdrs[2] if len(hdrs) > 2 else "",
+    ]
     return render(
         request,
         "panel/print_exam_question_form.html",
         {
             "page_title": "Soru düzenle" if question else "Yeni ilkokul sorusu",
             "question": question,
+            "stem_clean": stem_clean,
+            "table_headers": table_headers,
             "subjects": subjects,
             "topics": topics,
             "exam": exam,
@@ -410,6 +467,9 @@ def panel_print_exam_question_image(
     }
     if field not in allowed:
         return JsonResponse({"ok": False, "error": "Görsel alanı geçersiz."}, status=400)
+    if request.POST.get("clear") == "1" or request.POST.get("action") == "delete":
+        _clear_question_file(question, field)
+        return JsonResponse({"ok": True, "url": "", "deleted": True})
     upload = request.FILES.get("image")
     err = _raster_image_error(upload)
     if err:

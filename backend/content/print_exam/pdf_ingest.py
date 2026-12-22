@@ -17,6 +17,7 @@ from content.ocr_gemini import (
 
 from .bank import ILKOKUL_CURRICULUM, ensure_ilkokul_curriculum
 from .booklet import replace_exam_questions
+from .difficulty import classify_ilkokul_difficulty
 from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
 from .pdf_pages import gemini_blobs
 
@@ -319,6 +320,15 @@ def save_extracted_questions(
             option_e="",
             correct_option=row.get("dogru") or "",
             is_published=True,
+            difficulty=classify_ilkokul_difficulty(
+                str(row.get("stem") or ""),
+                {
+                    "A": opts.get("A") or "",
+                    "B": opts.get("B") or "",
+                    "C": opts.get("C") or "",
+                    "D": opts.get("D") or "",
+                },
+            ),
         )
         q.save()
         created.append(q)

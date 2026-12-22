@@ -985,6 +985,13 @@ def ingest_question_from_image(
         stem = re.sub(r"\*\*\*([^*]+)\*\*\*", r"\1", stem)
         stem = re.sub(r"\*\*([^*]+)\*\*", r"\1", stem)
         stem = sanitize_ocr_emphasis(stem)
+    from .option_table_detect import detect_option_table
+
+    option_table, stem = detect_option_table(
+        stem,
+        opts,
+        getattr(ocr, "option_table_headers", None),
+    )
     figure_svg = _sanitize_figure_svg(getattr(ocr, "figure_svg", "") or "")
     correct_option = _normalize_correct_option(getattr(ocr, "correct_option", ""))
     solution = (getattr(ocr, "solution", "") or "").strip()
@@ -1068,12 +1075,17 @@ def ingest_question_from_image(
         public_id=_new_public_id(),
         topic=topic,
         stem=stem,
-        stem_image_position=Question.STEM_IMAGE_BELOW,
+        stem_image_position=(
+            Question.STEM_IMAGE_ABOVE
+            if submission_source == Question.SUBMISSION_SOURCE_TELEGRAM
+            else Question.STEM_IMAGE_BELOW
+        ),
         option_a=opts["A"],
         option_b=opts["B"],
         option_c=opts["C"],
         option_d=opts["D"],
         option_e=opts["E"],
+        option_table=option_table,
         correct_option=correct_option,
         solution=solution,
         figure_svg=figure_svg,

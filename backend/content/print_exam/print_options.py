@@ -13,6 +13,8 @@ DEFAULT_PRINT_OPTIONS = {
     "include_solutions": False,
     "booklet_kind": "A",
     "make_ab_booklets": False,
+    "include_watermark": True,
+    "auto_pack": True,
 }
 
 
@@ -45,4 +47,5 @@ def print_options_from_post(post) -> dict[str, Any]:
         "include_solutions": post.get("include_solutions") == "1",
         "booklet_kind": "A",
         "make_ab_booklets": post.get("make_ab_booklets") == "1" or kind == "B",
+        "auto_pack": post.get("auto_pack") == "1",
     }

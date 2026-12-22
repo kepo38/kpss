@@ -1,6 +1,5 @@
-<article class="sheet q-sheet" data-float-page="{{ page_key|default:'' }}">
+{% load l10n %}<article class="sheet q-sheet" data-float-page="{{ page_key|default:'' }}">
   <header class="q-sheet-head{% if q_start %} is-start{% else %} is-cont{% endif %}">
-    {% if q_start %}
     <div class="q-sheet-kicker">
       <span class="q-sheet-grade-wrap">
         <span class="q-sheet-grade">{% if cover.grade_banner and cover.grade_banner != "-" %}{{ cover.grade_banner }}{% else %}{{ exam.grade }}. SINIF{% endif %}</span>
@@ -15,35 +14,32 @@
     </div>
     <div class="q-sheet-mast">
       <span class="q-sheet-rule" aria-hidden="true"></span>
+      {% if q_start %}
       <span class="q-sheet-badge">{{ q_banner|default:"DENEME SINAVI" }}</span>
-      <span class="q-sheet-rule" aria-hidden="true"></span>
-    </div>
-    {% else %}
-    <div class="q-sheet-mast">
+      {% else %}
       <span class="q-sheet-ribbon">{{ q_banner|default:"DENEME SINAVI" }}</span>
+      {% endif %}
       <span class="q-sheet-rule" aria-hidden="true"></span>
-      {% if booklet_kind %}<span class="q-sheet-kind">{{ booklet_kind }}</span>{% endif %}
     </div>
-    {% endif %}
   </header>
   <div class="booklet-cols" style="--q-rows: {{ q_col_rows|default:4 }}">
     <span class="q-sheet-copyline">İZİNSİZ KOPYALAMAK KUL HAKKIDIR</span>
     {% for row in page_rows %}
     <section class="q-block" data-table="{{ row.table_mode }}" data-public-id="{{ row.question.public_id }}" data-question-id="{{ row.question.id }}" data-subject-slug="{{ row.subject_slug }}" data-nudge="{{ row.nudge_mm|default:0 }}" style="--q-nudge: {{ row.nudge_mm|default:0 }}mm">
       <div class="q-body">
+        {% if print_options.include_watermark %}
         {% include "panel/partials/print_exam_watermark.html" %}
+        {% endif %}
         <span class="q-num">{{ row.display_number|default:row.number }}.</span>
         <div class="q-main">
           {% if row.scenario_stem %}
           <div class="q-scenario" data-math data-raw="{{ row.scenario_stem|escape }}">{{ row.scenario_stem }}</div>
           {% endif %}
-          {% if row.question.stem_image_position == "above" and row.has_image %}
-          <div class="q-image"><img src="{{ row.question.image.url }}" alt="" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem" data-question-id="{{ row.question.id }}" data-image-field="image"></div>
+          <div class="q-stem q-stem-above" data-math data-raw="{{ row.stem_above|escape }}"{% if not row.stem_above %} hidden{% endif %}>{{ row.stem_above }}</div>
+          {% if row.has_image %}
+          {% localize off %}<div class="q-image{% if row.image_box %} is-custom{% if row.image_box.w_mm %} has-w{% endif %}{% endif %}" data-img-w="{{ row.image_box.w_mm|default:0 }}" data-img-x="{{ row.image_box.x_mm|default:0 }}" data-img-y="{{ row.image_box.y_mm|default:0 }}"{% if row.image_box %} style="{% if row.image_box.w_mm %}--q-img-w:{{ row.image_box.w_mm }}mm;{% endif %}--q-img-x:{{ row.image_box.x_mm }}mm;--q-img-y:{{ row.image_box.y_mm }}mm;"{% endif %}><div class="q-image-frame"><img src="{{ row.question.image.url }}" alt="" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem" data-question-id="{{ row.question.id }}" data-image-field="image"></div></div>{% endlocalize %}
           {% endif %}
-          <div class="q-stem" data-math data-raw="{{ row.question.stem|escape }}">{{ row.question.stem }}</div>
-          {% if row.question.stem_image_position != "above" and row.has_image %}
-          <div class="q-image"><img src="{{ row.question.image.url }}" alt="" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem" data-question-id="{{ row.question.id }}" data-image-field="image"></div>
-          {% endif %}
+          <div class="q-stem q-stem-below" data-math data-raw="{{ row.stem_below|escape }}"{% if not row.stem_below %} hidden{% endif %}>{{ row.stem_below }}</div>
           {% if row.figure_svg %}
           <div class="q-figure">{{ row.figure_svg|safe }}</div>
           {% endif %}

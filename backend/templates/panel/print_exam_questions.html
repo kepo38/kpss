@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'panel/print-exam-pool.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'panel/print-exam-pool.css' %}?v=5">
 <div class="crumb">
   <a href="{% url 'panel_print_exam_list' %}">İlkokul fiziki deneme</a> / Soru havuzu
 </div>
@@ -12,9 +12,11 @@
 </p>
 
 <div class="toolbar" style="flex-wrap:wrap;gap:10px;">
-  <strong>{{ question_count }} soru</strong>
-  <a class="btn btn-primary" href="{% url 'panel_print_exam_question_new' %}">Soru hazırla</a>
-  <a class="btn btn-ghost" href="{% url 'panel_print_exam_list' %}">Kitapçıklar</a>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <strong>{{ question_count }} soru</strong>
+    <a class="btn btn-primary" href="{% url 'panel_print_exam_question_new' %}">Soru hazırla</a>
+  </div>
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_list' %}">Deneme Kitapçıkları</a>
 </div>
 
 {% include "panel/partials/print_exam_pdf_ingest.html" %}
@@ -92,10 +94,11 @@
   {% for q in questions %}
   <div class="row pe-pool-row">
     <div class="name">
-      <a href="{% url 'panel_print_exam_question_edit' q.id %}"><strong>{{ q.stem|truncatechars:90 }}</strong></a>
+      <a href="{% url 'panel_print_exam_question_edit' q.id %}"><strong>{{ q.stem|default:q.stem_below|truncatechars:90 }}</strong></a>
       <div class="hint">
         {{ q.topic.subject.name }} · {{ q.topic.name }}
         · <code>{{ q.public_id }}</code>
+        <span class="badge difficulty-{{ q.difficulty }}">{{ q.get_difficulty_display }}</span>
         {% if q.is_published %}
         <span class="badge on pe-pool-use" tabindex="0">{{ q.exam_use_total }} denemede kullanıldı
           <span class="pe-pool-use-tip">

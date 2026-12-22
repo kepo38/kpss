@@ -152,14 +152,14 @@
       if (act === "nudge-down") nudge(block, 1);
       return;
     }
-    if (e.target.closest(".pe-float, .pe-q-tools, img, button, a")) return;
+    if (e.target.closest(".pe-float, .pe-q-tools, .q-image, img, button, a")) return;
     var block = e.target.closest(".q-block");
     if (block) pick(block);
   });
 
   document.addEventListener("pointerdown", function (e) {
     if (e.button !== 0) return;
-    if (e.target.closest(".pe-float, .pe-q-tools, img, button, a")) return;
+    if (e.target.closest(".pe-float, .pe-q-tools, .q-image, img, button, a")) return;
     var block = e.target.closest(".q-block");
     if (!block) return;
     drag = { block: block, x: e.clientX, y: e.clientY, moved: false };

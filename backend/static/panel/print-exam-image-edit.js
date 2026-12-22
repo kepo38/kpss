@@ -886,7 +886,7 @@
   document.addEventListener("pointerdown", function (ev) {
     if (ev.target.closest(".pe-edit-modal") || ev.target.closest(".pe-edit-launch")) return;
     var img = ev.target.closest(".sheet img, img.pe-q-preview");
-    if (!img || img.closest(".pe-back") || img.hidden) {
+    if (!img || img.closest(".pe-back") || img.closest(".q-sheet .q-image") || img.hidden) {
       if (launch) launch.classList.remove("is-on");
       target = null;
       return;

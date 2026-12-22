@@ -206,6 +206,12 @@ class Question(models.Model):
         verbose_name="Soru görseli konumu",
         help_text="Uygulamada görsel metnin üstünde mi altında mı gösterilsin.",
     )
+    stem_below = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Görselin altı metni",
+        help_text="Soru görselinin altında gösterilecek metin veya soru kökü (isteğe bağlı).",
+    )
     figure_svg = models.TextField(
         blank=True,
         verbose_name="Şekil kodu (SVG)",
@@ -2260,7 +2266,7 @@ class PrintExam(models.Model):
     )
     grade = models.PositiveSmallIntegerField(
         choices=GRADE_CHOICES,
-        default=3,
+        default=4,
         verbose_name="Sınıf",
     )
     classroom = models.CharField(
@@ -2310,6 +2316,18 @@ class PrintExam(models.Model):
         blank=True,
         null=True,
         verbose_name="Optik kurum logosu",
+    )
+    front_cover_image = models.ImageField(
+        upload_to="print_exam_covers/%Y/%m/",
+        blank=True,
+        null=True,
+        verbose_name="Kurs ön kapağı",
+    )
+    back_cover_image = models.ImageField(
+        upload_to="print_exam_covers/%Y/%m/",
+        blank=True,
+        null=True,
+        verbose_name="Kurs arka kapağı",
     )
     is_published = models.BooleanField(default=False, verbose_name="Yayında")
     created_at = models.DateTimeField(auto_now_add=True)

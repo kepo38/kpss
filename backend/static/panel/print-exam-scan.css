@@ -154,3 +154,10 @@ button.ghost, .file-btn.ghost {
   font-size: 0.9rem;
 }
 h2 { font-size: 1.05rem; margin: 22px 0 10px; }
+.preview-bold { font-weight: 700; }
+.rich-green { color: #15803d; }
+.rich-red { color: #b91c1c; }
+.rich-blue { color: #1d4ed8; }
+.rich-green .katex,
+.rich-red .katex,
+.rich-blue .katex { color: inherit; }

@@ -125,8 +125,14 @@ Kurallar:
   Çözümü de aynı işleme göre yaz (çıkarma ise çıkarma; 738 − 165 = 573 gibi).
 - Şıklarda kalın/italik/altı çizili yok. Beş şık da dolu olsun. Sayı ve formül düz metin veya $...$ olsun.
   Örnek: {"A": "1", "B": "8", "C": "15", "D": "18", "E": "21"}
-- Terim–açıklama eşleştirme / tablo sorularında her şık tek satır yaz: "Terim : Açıklama" veya "Terim - Açıklama".
-  Örnek: {"A": "Reaya : Halk", "B": "Ulema : Din adamları", "C": "Tımar : Dirlik", "D": "Ocak : Yeniçeri ocağı", "E": "Millet : Halk"}
+- Terim–açıklama eşleştirme / sütunlu tablo şıkları:
+  • Görselde A–D veya A–E şıkları 2 ya da 3 sütunlu çizgili tablo içindeyse (ör. başlıkları "Cümle | Anlam" olan tablo):
+    - Her şıkta sütun hücrelerini ` | ` (dikey çizgi) ile ayır. Örnek:
+      {"A": "Bozulan haberleşme uydusu, Atlas Okyanusu'na düştü. | Devrilmek, yere serilmek", "B": "Ona mirastan bir ev, bir de tarla düşmüştü. | Bir bölüşme sonunda payına ayrılmak", "C": "Yılın ilk karı hep Aladağ'ın doruklarına düşer. | Yağmak", "D": "Siz, bu sıralar çocuğun üzerine çok düştünüz. | Aşırı ilgi ve sevgi göstermek", "E": ""}
+    - Sütun başlıklarını `tablo_basliklari` dizisine yaz: `["Cümle", "Anlam"]` (tablo yoksa `[]`).
+    - `soru_metni` içine yalnızca soru cümlesini yaz; tablo başlıklarını ve şık satırlarını `soru_metni`ne tekrarlama.
+  • 4 şıklı (ilkokul) sorularda A–D doldur, E'yi boş string `""` bırak.
+  • Başlıksız terim–açıklama eşleştirmelerinde de `"Terim : Açıklama"` veya `"Terim | Açıklama"` yazabilirsin.
 - Romen rakamlı şıklar (I ve II, III ve V vb.) olduğu gibi ayrı ayrı yazılsın; şık harfi (A–E) ile Romen rakamı karıştırılmasın.
   Örnek: {"A": "I ve II", "B": "I ve IV", "C": "II ve III", "D": "III ve V", "E": "IV ve V"}
 - Watermark (ÖSYM vb.) metne dahil etme.
@@ -189,6 +195,7 @@ Geometri sorusu ise:
 {
   "soru_metni": "...",
   "siklar": {"A": "...", "B": "...", "C": "...", "D": "...", "E": "..."},
+  "tablo_basliklari": [],
   "dogru_cevap": "...",
   "detayli_cozum": "...",
   "ders_slug": "tarih",
@@ -1257,6 +1264,11 @@ def ocr_question_image_gemini(
 
     stem = sanitize_ocr_emphasis(normalize_turkish_text(_payload_stem(data)))
     options = _peel_embedded_options(_payload_options(data))
+    from .option_table_detect import extract_table_headers
+
+    table_headers = extract_table_headers(
+        data.get("tablo_basliklari") or data.get("table_headers")
+    )
     figure_svg = _payload_figure(data)
     correct_option = _payload_answer(data)
     solution = _payload_solution(data)
@@ -1347,5 +1359,6 @@ def ocr_question_image_gemini(
         option_image_bytes=option_image_bytes or None,
         geometry_annotations=geometry_annotations or None,
         annotated_image_bytes=annotated_image_bytes,
+        option_table_headers=table_headers or None,
         diagnostics=diagnostics,
     )

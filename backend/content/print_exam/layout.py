@@ -7,6 +7,10 @@ from content.models import PrintExam, PrintExamItem
 NUDGE_MIN_MM = -8.0
 NUDGE_MAX_MM = 12.0
 NUDGE_STEP_MM = 1.0
+IMG_W_MIN_MM = 12.0
+IMG_W_MAX_MM = 95.0
+IMG_OFFSET_MIN_MM = -45.0
+IMG_OFFSET_MAX_MM = 45.0
 
 
 def _kind(kind: str) -> str:
@@ -52,6 +56,14 @@ def nudge_map(exam: PrintExam, kind: str = "A") -> dict[str, float]:
         if mm:
             out[key] = mm
     return out
+
+
+def packed_signature(exam: PrintExam, kind: str = "A") -> str:
+    layout = _store(exam)
+    raw = layout.get("packed_sig")
+    if not isinstance(raw, dict):
+        return ""
+    return str(raw.get(_kind(kind)) or "").strip()
 
 
 def apply_custom_b_order(exam: PrintExam, default_ids: list[str]) -> list[str]:
@@ -144,12 +156,21 @@ def reorder_question(
                 used = True
             continue
         rebuilt.append(pid)
+    from .pack import order_signature
+
     if kind == "A":
         replace_questions_preserving_key(exam, rebuilt)
     else:
         layout = _store(exam)
         layout["b_order"] = rebuilt
         _write(exam, layout)
+    layout = _store(exam)
+    packed = layout.get("packed_sig")
+    if not isinstance(packed, dict):
+        packed = {}
+    packed[kind] = order_signature(rebuilt)
+    layout["packed_sig"] = packed
+    _write(exam, layout)
     return rebuilt
 
 
@@ -173,3 +194,129 @@ def set_nudge(exam: PrintExam, kind: str, public_id: str, dy_mm) -> float:
     layout["nudge"] = nudge
     _write(exam, layout)
     return mm
+
+
+def clamp_image_box(raw) -> dict[str, float]:
+    if not isinstance(raw, dict):
+        return {"w_mm": 0.0, "x_mm": 0.0, "y_mm": 0.0}
+    try:
+        w = float(raw.get("w_mm") or 0.0)
+    except (TypeError, ValueError):
+        w = 0.0
+    if w > 0:
+        w = round(max(IMG_W_MIN_MM, min(IMG_W_MAX_MM, w)), 2)
+    else:
+        w = 0.0
+    try:
+        x = float(raw.get("x_mm") or 0.0)
+    except (TypeError, ValueError):
+        x = 0.0
+    try:
+        y = float(raw.get("y_mm") or 0.0)
+    except (TypeError, ValueError):
+        y = 0.0
+    x = round(max(IMG_OFFSET_MIN_MM, min(IMG_OFFSET_MAX_MM, x)), 2)
+    y = round(max(IMG_OFFSET_MIN_MM, min(IMG_OFFSET_MAX_MM, y)), 2)
+    return {"w_mm": w, "x_mm": x, "y_mm": y}
+
+
+def image_box_map(exam: PrintExam, kind: str = "A") -> dict[str, dict[str, float]]:
+    layout = _store(exam)
+    raw = layout.get("image_box")
+    if not isinstance(raw, dict):
+        return {}
+    bucket = raw.get(_kind(kind))
+    if not isinstance(bucket, dict):
+        return {}
+    out: dict[str, dict[str, float]] = {}
+    for pid, value in bucket.items():
+        key = str(pid or "").strip()
+        if not key:
+            continue
+        box = clamp_image_box(value)
+        if box["w_mm"] or box["x_mm"] or box["y_mm"]:
+            out[key] = box
+    return out
+
+
+def set_image_box(
+    exam: PrintExam,
+    kind: str,
+    public_id: str,
+    *,
+    w_mm=None,
+    x_mm=None,
+    y_mm=None,
+    reset: bool = False,
+) -> dict[str, float] | None:
+    kind = _kind(kind)
+    if not PrintExamItem.objects.filter(exam=exam, question__public_id=public_id).exists():
+        raise ValueError("Soru bu kitapçıkta yok.")
+    layout = _store(exam)
+    boxes = layout.get("image_box")
+    if not isinstance(boxes, dict):
+        boxes = {}
+    bucket = boxes.get(kind)
+    if not isinstance(bucket, dict):
+        bucket = {}
+    if reset:
+        bucket.pop(public_id, None)
+        result = None
+    else:
+        prev = clamp_image_box(bucket.get(public_id))
+        merged = clamp_image_box(
+            {
+                "w_mm": prev["w_mm"] if w_mm is None else w_mm,
+                "x_mm": prev["x_mm"] if x_mm is None else x_mm,
+                "y_mm": prev["y_mm"] if y_mm is None else y_mm,
+            }
+        )
+        if merged["w_mm"] or merged["x_mm"] or merged["y_mm"]:
+            bucket[public_id] = merged
+            result = merged
+        else:
+            bucket.pop(public_id, None)
+            result = None
+    boxes[kind] = bucket
+    layout["image_box"] = boxes
+    _write(exam, layout)
+    return result
+
+
+def set_image_position(exam: PrintExam, public_id: str, position: str) -> str:
+    item = (
+        PrintExamItem.objects.filter(exam=exam, question__public_id=public_id)
+        .select_related("question")
+        .first()
+    )
+    if item is None:
+        raise ValueError("Soru bu kitapçıkta yok.")
+    pos = "above" if (position or "").strip().lower() == "above" else "below"
+    item.question.stem_image_position = pos
+    item.question.save(update_fields=["stem_image_position"])
+    return pos
+
+
+def set_image_text(
+    exam: PrintExam, public_id: str, stem: str, stem_below: str
+) -> dict[str, str]:
+    item = (
+        PrintExamItem.objects.filter(exam=exam, question__public_id=public_id)
+        .select_related("question")
+        .first()
+    )
+    if item is None:
+        raise ValueError("Soru bu kitapçıkta yok.")
+    top = (stem or "").strip()
+    bot = (stem_below or "").strip()
+    if not top and not bot:
+        raise ValueError("Görselin üstüne veya altına en az bir metin yazın.")
+    q = item.question
+    q.stem = top
+    q.stem_below = bot
+    fields = ["stem", "stem_below"]
+    if bot:
+        q.stem_image_position = "below"
+        fields.append("stem_image_position")
+    q.save(update_fields=fields)
+    return {"stem": top, "stem_below": bot}

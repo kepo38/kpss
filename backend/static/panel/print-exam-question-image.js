@@ -36,11 +36,62 @@
     input.files = dt.files;
   }
 
+  function delBtnFor(field) {
+    var box = media(field);
+    return box ? box.querySelector(".pe-q-del") : null;
+  }
+
   function showPreview(field, src) {
     var img = previewFor(field);
     if (!img) return;
     img.hidden = false;
     img.src = src;
+    var delBtn = delBtnFor(field);
+    if (delBtn) delBtn.hidden = false;
+  }
+
+  function hidePreview(field) {
+    var img = previewFor(field);
+    if (img) {
+      img.hidden = true;
+      img.removeAttribute("src");
+    }
+    var input = inputFor(field);
+    if (input) input.value = "";
+    var delBtn = delBtnFor(field);
+    if (delBtn) delBtn.hidden = true;
+  }
+
+  function deleteExisting(field) {
+    if (!boot.questionId || !boot.questionImageUrl) {
+      hidePreview(field);
+      statusFor(field, "Görsel kaldırıldı.");
+      return;
+    }
+    var fd = new FormData();
+    fd.append("field", field);
+    fd.append("clear", "1");
+    statusFor(field, "Siliniyor…");
+    fetch(boot.questionImageUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": boot.csrf },
+      body: fd,
+    })
+      .then(function (res) {
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.ok) {
+          statusFor(field, (data && data.error) || "Görsel silinemedi.");
+          return;
+        }
+        hidePreview(field);
+        statusFor(field, "Görsel silindi.");
+      })
+      .catch(function () {
+        statusFor(field, "Görsel silinemedi.");
+      });
   }
 
   function uploadExisting(field, file) {
@@ -130,6 +181,14 @@
         questionSaveUrl: boot.questionId ? boot.questionImageUrl || "" : "",
         localFileSel: boot.questionId ? "" : img.getAttribute("data-file-input") || "",
       });
+    });
+  });
+
+  document.querySelectorAll(".pe-q-del").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var field = btn.getAttribute("data-field") || "image";
+      if (!window.confirm("Görsel silinsin mi?")) return;
+      deleteExisting(field);
     });
   });
 

@@ -7,6 +7,7 @@
   var DASH_SPLIT = /\s+(?:[-–—―−]{1,3}|---+)\s+/;
   var TIGHT_DASH = /[-–—―−]{1,3}/;
   var PIPE_SPLIT = /\s*\|\s*/;
+  var COLON_SPLIT = /\s+:\s+/;
   var MARK = /<!--optcols:([^>]*)-->/;
 
   function stripMarkup(text) {
@@ -52,12 +53,19 @@
   }
 
   function splitCells(raw) {
-    var labeled = labeledRow(raw);
-    if (labeled) return labeled.vals;
     var text = stripMarkup(raw);
     if (!text) return null;
+    if (text.indexOf("|") !== -1) {
+      var piped = partsOf(text, PIPE_SPLIT);
+      if (piped.length >= 2) return piped;
+    }
+    var labeled = labeledRow(raw);
+    if (labeled) return labeled.vals;
+    if (text.indexOf(" : ") !== -1) {
+      var colParts = partsOf(text, COLON_SPLIT);
+      if (colParts.length >= 2 && colParts.length <= 3) return colParts;
+    }
     var parts = partsOf(text, DASH_SPLIT);
-    if (parts.length < 2) parts = partsOf(text, PIPE_SPLIT);
     if (parts.length < 2) {
       var tight = partsOf(text, TIGHT_DASH);
       if (

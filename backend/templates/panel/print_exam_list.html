@@ -1,18 +1,21 @@
 {% extends "panel/base.html" %}
+{% load static %}
 {% block content %}
+<link rel="stylesheet" href="{% static 'panel/print-exam-list.css' %}?v=3">
 <div class="crumb">
   <a href="{% url 'panel_home' %}">Dersler</a> / İlkokul fiziki deneme
 </div>
 <h1>İlkokul fiziki deneme</h1>
-<p class="lead">
-  KPSS soru bankasından <strong>ayrı</strong> havuz. Önce soru yazın, sonra kitapçık önizleyin.
-  Mobil uygulamaya düşmez.
-</p>
+<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:8px;">
+  <p class="lead" style="margin:0;">
+    KPSS soru bankasından <strong>ayrı</strong> havuz. Önce soru yazın, sonra kitapçık önizleyin.
+    Mobil uygulamaya düşmez.
+  </p>
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_new' %}">YENİ DENEME OLUŞTUR</a>
+</div>
 
 <div class="toolbar" style="gap:12px;flex-wrap:wrap;margin-bottom:20px;">
   <a class="btn btn-primary" href="{% url 'panel_print_exam_questions' %}">Soru havuzu ({{ question_count }})</a>
-  <a class="btn btn-primary" href="{% url 'panel_print_exam_question_new' %}">Soru hazırla</a>
-  <a class="btn btn-ghost" href="{% url 'panel_print_exam_new' %}">Yeni kitapçık</a>
   {% if preview_exam %}
   <a class="btn btn-ghost" href="{% url 'panel_print_exam_booklet' preview_exam.id %}" target="_blank" rel="noopener">Kitapçık önizleme</a>
   {% endif %}
@@ -52,16 +55,25 @@
         {% if e.exam_date %} · {{ e.exam_date|date:"d.m.Y" }}{% endif %}
       </div>
     </div>
+    <label class="pe-wm-toggle{% if not e.watermark_on %} is-off{% endif %}">
+      <input type="checkbox" data-watermark-toggle data-url="{% url 'panel_print_exam_watermark' e.id %}" {% if e.watermark_on %}checked{% endif %}>
+      <span>Filigran</span>
+    </label>
     {% if e.is_published %}
-      <span class="badge on">Yayında</span>
+      <span class="badge on">BASKIYA HAZIR</span>
     {% else %}
       <span class="badge off">Taslak</span>
     {% endif %}
+    {% if e.question_count %}
     <a class="btn btn-ghost" href="{% url 'panel_print_exam_booklet' e.id %}" target="_blank" rel="noopener">Kitapçık önizleme</a>
+    {% else %}
+    <span class="btn btn-ghost pe-preview-off" aria-disabled="true">Kitapçık önizleme</span>
+    {% endif %}
     <a class="btn btn-ghost" href="{% url 'panel_print_exam_edit' e.id %}">Düzenle</a>
   </div>
   {% empty %}
   <div class="empty">Henüz fiziki deneme yok. Yeni deneme oluşturun.</div>
   {% endfor %}
 </div>
+<script src="{% static 'panel/print-exam-list.js' %}?v=1"></script>
 {% endblock %}

@@ -112,6 +112,11 @@
     return pending;
   }
 
+  function placeBar(el) {
+    var topMm = parseFloat(el.style.top) || 0;
+    el.classList.toggle("is-bar-below", topMm < 11);
+  }
+
   function chrome(el) {
     if (el.querySelector(".pe-float-ui")) return;
     var ui = document.createElement("div");
@@ -120,13 +125,22 @@
     del.type = "button";
     del.className = "pe-float-del";
     del.setAttribute("aria-label", "Sil");
+    del.title = "Sil (Delete)";
     del.textContent = "×";
     ui.appendChild(del);
+    var bar = document.createElement("div");
+    bar.className = "pe-float-bar";
     var edit = document.createElement("button");
     edit.type = "button";
     edit.className = "pe-float-edit";
     edit.textContent = "Görseli Düzenle";
-    ui.appendChild(edit);
+    bar.appendChild(edit);
+    var delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "pe-float-del-btn";
+    delBtn.textContent = "Sil";
+    bar.appendChild(delBtn);
+    ui.appendChild(bar);
     ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach(function (dir) {
       var h = document.createElement("span");
       h.className = "pe-float-h";
@@ -141,9 +155,11 @@
     selected = el;
     if (el) {
       chrome(el);
+      placeBar(el);
       el.classList.add("is-selected");
       var sheet = el.closest(".sheet");
       if (sheet) setActive(sheet);
+      document.dispatchEvent(new CustomEvent("pe:clear-qimage"));
     }
   }
 
@@ -198,29 +214,40 @@
     if (!id) return;
     fetch(urlFor(deleteTpl, id), {
       method: "POST",
+      credentials: "same-origin",
       headers: { "X-CSRFToken": csrf },
     })
       .then(function (res) {
+        if (!res.ok) throw new Error("http_" + res.status);
         return res.json();
       })
       .then(function (data) {
-        if (!data || !data.ok) return;
+        if (!data || !data.ok) {
+          window.alert((data && data.error) || "Görsel silinemedi.");
+          return;
+        }
         if (selected === el) selected = null;
         el.remove();
+      })
+      .catch(function () {
+        window.alert("Görsel silinemedi.");
       });
   }
 
   sheets().forEach(function (sheet) {
     sheet.querySelectorAll(".pe-float").forEach(chrome);
-    sheet.addEventListener("pointerdown", function (ev) {
-      setActive(sheet);
-      if (!ev.target.closest(".pe-float")) clearSelect();
-    });
   });
 
+  document.addEventListener("pe:clear-float", clearSelect);
+
   document.addEventListener("pointerdown", function (ev) {
+    var clickedSheet = ev.target.closest(".sheet[data-float-page]");
+    if (clickedSheet) {
+      setActive(clickedSheet);
+      if (!ev.target.closest(".pe-float")) clearSelect();
+    }
     var handle = ev.target.closest(".pe-float-h");
-    var del = ev.target.closest(".pe-float-del");
+    var del = ev.target.closest(".pe-float-del, .pe-float-del-btn");
     var edit = ev.target.closest(".pe-float-edit");
     var box = ev.target.closest(".pe-float");
     if (del && box) {
@@ -300,12 +327,23 @@
       }
     }
     applyBox(drag.el, next);
+    placeBar(drag.el);
   });
 
   document.addEventListener("pointerup", function () {
     if (!drag) return;
     saveBox(drag.el);
     drag = null;
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (!selected) return;
+    if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+    var tag = (ev.target && ev.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (ev.target && ev.target.isContentEditable) return;
+    ev.preventDefault();
+    removeFloat(selected);
   });
 
   if (addBtn && fileInput) {

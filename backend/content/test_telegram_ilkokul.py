@@ -72,6 +72,8 @@ class TelegramIlkokulPlaceTests(TestCase):
         self.assertTrue(placed.public_id.startswith("ilk_"))
         self.assertEqual(placed.topic.subject.content_bank, Subject.BANK_ILKOKUL)
         self.assertEqual(placed.option_e, "")
+        self.assertEqual(placed.stem_image_position, Question.STEM_IMAGE_ABOVE)
+        self.assertIn(placed.difficulty, {"easy", "medium", "hard"})
         self.assertEqual(placed.solution, "Paydalar eşitlenir, sonuç 3/4.")
         self.assertFalse(placed.is_published)
         self.assertFalse(
@@ -80,6 +82,90 @@ class TelegramIlkokulPlaceTests(TestCase):
         publish_ilkokul_telegram_question(placed)
         placed.refresh_from_db()
         self.assertTrue(placed.is_published)
+
+    def test_telegram_default_position_can_be_changed_in_form(self):
+        from django.contrib.auth import get_user_model
+
+        staff = get_user_model().objects.create_user(
+            "tgkonum", "tg@x.y", "tgkonum", is_staff=True, is_active=True
+        )
+        question = Question.objects.create(
+            public_id="q_telegram_pos",
+            topic=self.kpss_topic,
+            stem="Afişin ana düşüncesi nedir?",
+            option_a="A",
+            option_b="B",
+            option_c="C",
+            option_d="D",
+            correct_option="A",
+            submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
+        )
+        placed = place_telegram_question_in_ilkokul(question)
+        self.assertEqual(placed.stem_image_position, Question.STEM_IMAGE_ABOVE)
+
+        self.client.force_login(staff)
+        res = self.client.post(
+            f"/panel/fiziki-deneme/soru/{placed.pk}/",
+            {
+                "subject_id": str(placed.topic.subject_id),
+                "topic_id": str(placed.topic_id),
+                "difficulty": "medium",
+                "stem": placed.stem,
+                "stem_below": "",
+                "stem_image_position": Question.STEM_IMAGE_BELOW,
+                "option_a": "A",
+                "option_b": "B",
+                "option_c": "C",
+                "option_d": "D",
+                "correct_option": "A",
+                "is_published": "1",
+            },
+        )
+        self.assertEqual(res.status_code, 302)
+        placed.refresh_from_db()
+        self.assertEqual(placed.stem_image_position, Question.STEM_IMAGE_BELOW)
+
+    def test_telegram_table_options_auto_detected_and_preserved_in_ilkokul(self):
+        from content.option_table_detect import detect_option_table
+
+        stem = 'Aşağıdakilerin hangisinde "düşmek" kelimesinin cümlede kazandığı anlam yanlış verilmiştir?'
+        opts = {
+            "A": "Bozulan haberleşme uydusu, Atlas Okyanusu'na düştü. | Devrilmek, yere serilmek",
+            "B": "Ona mirastan bir ev, bir de tarla düşmüştü. | Bir bölüşme sonunda payına ayrılmak",
+            "C": "Yılın ilk karı hep Aladağ'ın doruklarına düşer. | Yağmak",
+            "D": "Siz, bu sıralar çocuğun üzerine çok düştünüz. | Aşırı ilgi ve sevgi göstermek",
+            "E": "",
+        }
+        mode, marked_stem = detect_option_table(stem, opts, ["Cümle", "Anlam"])
+        self.assertEqual(mode, Question.OPTION_TABLE_DUAL)
+        self.assertIn("<!--optcols:Cümle|Anlam-->", marked_stem)
+
+        # Başlık olmadan yalnızca "|" ayracıyla gelen Telegram şıkları da algılanır.
+        q = Question.objects.create(
+            public_id="q_tg_table_tmp",
+            topic=self.kpss_topic,
+            stem=f"{stem}\nCümle | Anlam",
+            option_a=opts["A"],
+            option_b=opts["B"],
+            option_c=opts["C"],
+            option_d=opts["D"],
+            option_e="",
+            correct_option="A",
+            submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
+        )
+        placed = place_telegram_question_in_ilkokul(q)
+        placed.refresh_from_db()
+        self.assertEqual(placed.option_table, Question.OPTION_TABLE_DUAL)
+        self.assertIn("<!--optcols:Cümle|Anlam-->", placed.stem)
+        self.assertNotIn("\nCümle | Anlam", placed.stem)
+
+    def test_caption_sets_difficulty(self):
+        from content.print_exam.difficulty import classify_ilkokul_difficulty
+
+        self.assertEqual(
+            classify_ilkokul_difficulty("Kısa soru?", {"A": "1"}, "ilkokul zor"),
+            "hard",
+        )
 
     def test_kpss_classifier_ignores_ilkokul_subjects(self):
         classify_ilkokul_topic("Kesirlerle işlemler", {"A": "1"})

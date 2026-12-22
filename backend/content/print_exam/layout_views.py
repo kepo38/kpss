@@ -12,7 +12,14 @@ from django.views.decorators.http import require_POST
 from content.models import PrintExam
 
 from .assemble import booklet_public_ids
-from .layout import reorder_question, set_nudge
+from .layout import (
+    reorder_question,
+    set_image_box,
+    set_image_position,
+    set_image_text,
+    set_nudge,
+)
+from .pack import optimize_exam_order
 from .print_options import resolved_print_options
 
 staff_required = user_passes_test(lambda u: u.is_active and u.is_staff)
@@ -44,6 +51,66 @@ def panel_print_exam_question_layout(request: HttpRequest, exam_id: int) -> Json
         if action == "nudge":
             mm = set_nudge(exam, kind, public_id, data.get("dy_mm"))
             return JsonResponse({"ok": True, "dy_mm": mm, "reload": False})
+        if action == "image_box":
+            box = set_image_box(
+                exam,
+                kind,
+                public_id,
+                w_mm=data.get("w_mm"),
+                x_mm=data.get("x_mm"),
+                y_mm=data.get("y_mm"),
+                reset=bool(data.get("reset")),
+            )
+            return JsonResponse({"ok": True, "box": box, "reload": False})
+        if action == "image_pos":
+            pos = set_image_position(exam, public_id, str(data.get("position") or ""))
+            return JsonResponse({"ok": True, "position": pos, "reload": False})
+        if action == "image_text":
+            saved = set_image_text(
+                exam,
+                public_id,
+                str(data.get("stem") or ""),
+                str(data.get("stem_below") or ""),
+            )
+            return JsonResponse({"ok": True, **saved, "reload": False})
+        if action == "auto_pack":
+            raw_heights = data.get("heights")
+            heights: dict[str, float] | None = None
+            if isinstance(raw_heights, dict):
+                heights = {}
+                for k, v in raw_heights.items():
+                    try:
+                        val = float(v)
+                    except (TypeError, ValueError):
+                        continue
+                    if val > 0:
+                        heights[str(k)] = val
+            col_h = None
+            gap_v = None
+            try:
+                if data.get("col_height") is not None:
+                    col_h = float(data.get("col_height"))
+                if data.get("gap") is not None:
+                    gap_v = float(data.get("gap"))
+            except (TypeError, ValueError):
+                col_h = None
+                gap_v = None
+            new_ids, changed = optimize_exam_order(
+                exam,
+                kind,
+                heights_by_id=heights,
+                col_height=col_h,
+                gap=gap_v,
+            )
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "changed": changed,
+                    "reload": changed,
+                    "ids": new_ids,
+                    "a_ids": booklet_public_ids(exam, "A"),
+                }
+            )
         if action in {"swap", "move"}:
             delta = 0
             if action == "move":

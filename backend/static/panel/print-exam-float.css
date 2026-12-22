@@ -29,14 +29,29 @@
 .pe-float.is-selected .pe-float-ui {
   display: block;
 }
-.pe-float-edit {
+.pe-float-bar {
   position: absolute;
   left: 50%;
-  top: -28px;
-  z-index: 2;
+  top: -30px;
+  z-index: 4;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.92);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  white-space: nowrap;
+}
+.pe-float.is-bar-below .pe-float-bar {
+  top: auto;
+  bottom: -30px;
+}
+.pe-float-edit,
+.pe-float-del-btn {
   border: 0;
-  border-radius: 6px;
+  border-radius: 5px;
   background: #1a2744;
   color: #fff;
   font: 600 11px/1.2 Outfit, Arial, sans-serif;
@@ -44,11 +59,17 @@
   white-space: nowrap;
   cursor: pointer;
 }
+.pe-float-del-btn {
+  background: #dc2626;
+}
+.pe-float-del-btn:hover {
+  background: #b91c1c;
+}
 .pe-float-del {
   position: absolute;
   top: -11px;
   right: -11px;
-  z-index: 2;
+  z-index: 3;
   width: 20px;
   height: 20px;
   padding: 0;
@@ -84,7 +105,9 @@
 
 @media print {
   .pe-float-ui,
+  .pe-float-bar,
   .pe-float-del,
+  .pe-float-del-btn,
   .pe-float-edit,
   .pe-float-h,
   .sheet.is-float-active {

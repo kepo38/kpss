@@ -2,7 +2,7 @@
 {% load static %}
 {% block content %}
 <link rel="stylesheet" href="{% static 'panel/print-exam-image-edit.css' %}?v=2">
-<link rel="stylesheet" href="{% static 'panel/print-exam-question-image.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'panel/print-exam-question-image.css' %}?v=3">
 <link rel="stylesheet" href="{% static 'panel/print-exam-question-add.css' %}?v=2">
 <div class="crumb">
   <a href="{% url 'panel_print_exam_list' %}">İlkokul fiziki deneme</a> /
@@ -35,33 +35,65 @@
       {% endfor %}
     </select>
   </label>
-  <label>Soru metni *
-    <textarea name="stem" rows="5" required>{{ question.stem|default:'' }}</textarea>
+  <label>Seviye *
+    <select name="difficulty" required>
+      <option value="easy" {% if question and question.difficulty == "easy" %}selected{% endif %}>Kolay</option>
+      <option value="medium" {% if not question or question.difficulty == "medium" %}selected{% endif %}>Orta</option>
+      <option value="hard" {% if question and question.difficulty == "hard" %}selected{% endif %}>Zor</option>
+    </select>
+  </label>
+  <label>Soru metni (görselin üstü)
+    <textarea class="js-rich" name="stem" rows="5">{{ stem_clean|default:'' }}</textarea>
+    <span class="hint">Kalın, italik, altı çizili veya renk için metni seçip K / I / A / G / R / M düğmelerine basın.</span>
   </label>
   <div class="pe-q-media" data-field="image">
     <span class="pe-q-label">Soru görseli</span>
     <div class="pe-q-toolbar">
       <button type="button" class="btn btn-ghost pe-q-add" data-field="image">Serbest Görsel Ekle</button>
       <button type="button" class="btn btn-ghost pe-q-edit" data-field="image">Görseli Düzenle</button>
+      <button type="button" class="btn btn-ghost pe-q-del" data-field="image"{% if not question or not question.image %} hidden{% endif %}>Görseli Sil</button>
     </div>
     <input type="file" name="image" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden>
     <img class="pe-q-preview" data-image-field="image" data-file-input="input[name=image]"
       alt="Soru görseli"
       {% if question and question.image %}src="{{ question.image.url }}"{% else %}hidden{% endif %}>
-    <p class="hint">PNG veya JPG ekleyin, Ctrl+V ile yapıştırın. Görsele tıklayınca düzenlenir.</p>
+    <label style="margin-top:8px;">Görsel konumu (alt metin boşken)
+      <select name="stem_image_position">
+        <option value="below" {% if not question or question.stem_image_position != "above" %}selected{% endif %}>Görsel altta (soru cümlesi üstte)</option>
+        <option value="above" {% if question and question.stem_image_position == "above" %}selected{% endif %}>Görsel üstte (soru cümlesi altta)</option>
+      </select>
+    </label>
+    <p class="hint">PNG veya JPG ekleyin, Ctrl+V ile yapıştırın. Kitapçık önizlemede görsele tıklayıp sürükleyebilir, köşesinden küçültüp büyütebilir, üst/alt metin ekleyebilir veya silebilirsiniz.</p>
     <p class="pe-q-status hint" data-field="image"></p>
   </div>
+  <label>Görselin altı metni (isteğe bağlı)
+    <textarea class="js-rich" name="stem_below" rows="3" placeholder="Görselin altında görünecek cümle veya soru kökü…">{{ question.stem_below|default:'' }}</textarea>
+    <span class="hint">Buraya cümle yazıldığında görsel üstteki soru metni ile bu metin arasında yer alır.</span>
+  </label>
+  <label>Şık tablosu
+    <select name="option_table" id="pe-option-table-mode">
+      <option value="none" {% if not question or question.option_table == "none" %}selected{% endif %}>Yok (normal şıklar)</option>
+      <option value="dual" {% if question and question.option_table == "dual" %}selected{% endif %}>İkili tablo (2 sütun · ör. Cümle | Anlam)</option>
+      <option value="triple" {% if question and question.option_table == "triple" %}selected{% endif %}>Üçlü tablo (3 sütun)</option>
+    </select>
+    <span class="hint">Tablo şıklarında her şıkta sütunları <code> | </code> ile ayırın (ör. <code>Bozulan uydu düştü. | Devrilmek, yere serilmek</code>).</span>
+  </label>
+  <div id="pe-table-headers" class="pe-table-headers"{% if not question or question.option_table == "none" %} hidden{% endif %}>
+    <input type="text" name="table_header_1" maxlength="32" placeholder="1. sütun başlığı (ör. Cümle)" value="{{ table_headers.0|default:''|escape }}">
+    <input type="text" name="table_header_2" maxlength="32" placeholder="2. sütun başlığı (ör. Anlam)" value="{{ table_headers.1|default:''|escape }}">
+    <input type="text" name="table_header_3" maxlength="32" placeholder="3. sütun başlığı" value="{{ table_headers.2|default:''|escape }}"{% if not question or question.option_table != "triple" %} hidden{% endif %}>
+  </div>
   <label>A *
-    <input type="text" name="option_a" maxlength="500" required value="{{ question.option_a|default:'' }}">
+    <input class="js-rich" type="text" name="option_a" maxlength="500" required value="{{ question.option_a|default:''|escape }}">
   </label>
   <label>B
-    <input type="text" name="option_b" maxlength="500" value="{{ question.option_b|default:'' }}">
+    <input class="js-rich" type="text" name="option_b" maxlength="500" value="{{ question.option_b|default:''|escape }}">
   </label>
   <label>C
-    <input type="text" name="option_c" maxlength="500" value="{{ question.option_c|default:'' }}">
+    <input class="js-rich" type="text" name="option_c" maxlength="500" value="{{ question.option_c|default:''|escape }}">
   </label>
   <label>D
-    <input type="text" name="option_d" maxlength="500" value="{{ question.option_d|default:'' }}">
+    <input class="js-rich" type="text" name="option_d" maxlength="500" value="{{ question.option_d|default:''|escape }}">
   </label>
   <label>Doğru şık
     <select name="correct_option">
@@ -72,13 +104,14 @@
     </select>
   </label>
   <label>Çözüm (metin, video veya PDF linki)
-    <textarea name="solution" rows="6" placeholder="Adımlar… veya https://…">{{ question.solution|default:'' }}</textarea>
+    <textarea class="js-rich" name="solution" rows="6" placeholder="Adımlar… veya https://…">{{ question.solution|default:'' }}</textarea>
   </label>
   <div class="pe-q-media" data-field="solution_image">
     <span class="pe-q-label">Çözüm görseli</span>
     <div class="pe-q-toolbar">
       <button type="button" class="btn btn-ghost pe-q-add" data-field="solution_image">Serbest Görsel Ekle</button>
       <button type="button" class="btn btn-ghost pe-q-edit" data-field="solution_image">Görseli Düzenle</button>
+      <button type="button" class="btn btn-ghost pe-q-del" data-field="solution_image"{% if not question or not question.solution_image %} hidden{% endif %}>Görseli Sil</button>
     </div>
     <input type="file" name="solution_image" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden>
     <img class="pe-q-preview" data-image-field="solution_image" data-file-input="input[name=solution_image]"
@@ -136,9 +169,12 @@
   <button class="btn btn-ghost" type="submit">Soruyu sil</button>
 </form>
 {% endif %}
+<script>window.KPSS_NORMALIZE_PASTE_URL = "{% url 'panel_normalize_paste' %}";</script>
+<script defer src="{% static 'panel/rich-format.js' %}?v=10"></script>
 <script type="application/json" id="pe-image-edit-bootstrap">{"csrf": "{{ csrf_token }}", "questionId": {% if question %}{{ question.id }}{% else %}0{% endif %}, "questionImageUrl": "{% if question %}{% url 'panel_print_exam_question_image' question.id %}{% endif %}"}</script>
 <script defer src="https://cdn.jsdelivr.net/npm/fabric@5.3.0/dist/fabric.min.js" crossorigin="anonymous"></script>
-<script defer src="{% static 'panel/print-exam-image-edit.js' %}?v=3"></script>
-<script defer src="{% static 'panel/print-exam-question-image.js' %}?v=2"></script>
+<script defer src="{% static 'panel/print-exam-image-edit.js' %}?v=4"></script>
+<script defer src="{% static 'panel/print-exam-question-image.js' %}?v=3"></script>
 <script defer src="{% static 'panel/print-exam-question-topic.js' %}?v=1"></script>
+<script defer src="{% static 'panel/print-exam-question-preview.js' %}?v=6"></script>
 {% endblock %}

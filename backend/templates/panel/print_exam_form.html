@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'panel/print-exam-assemble.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'panel/print-exam-assemble.css' %}?v=5">
 <link rel="stylesheet" href="{% static 'panel/print-exam-pick-preview.css' %}?v=4">
 <div class="crumb">
   <a href="{% url 'panel_home' %}">Dersler</a> /
@@ -12,10 +12,11 @@
 <p class="lead">
   Yalnızca <strong>ilkokul havuzu</strong> kullanılır (KPSS soruları buraya gelmez).
 </p>
-<div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:8px;">
-  <a class="btn btn-primary" href="{% url 'panel_print_exam_question_new' %}{% if exam and exam.pk %}?exam={{ exam.pk }}{% endif %}">Soru hazırla</a>
-  <a class="btn btn-ghost" href="{% url 'panel_print_exam_questions' %}">Soru havuzu</a>
-  {% if exam and exam.pk %}
+<div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:8px;{% if exam and exam.pk %}justify-content:flex-start;{% endif %}">
+  {% if not exam or not exam.pk %}
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_questions' %}">Soru havuzu</a>
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_question_new' %}">Soru hazırla</a>
+  {% else %}
   <a class="btn btn-primary" href="{% url 'panel_print_exam_booklet' exam.id %}" target="_blank" rel="noopener">Kitapçık A önizleme</a>
   <a class="btn btn-primary" data-ab-preview href="{% url 'panel_print_exam_booklet' exam.id %}?kitapcik=B" target="_blank" rel="noopener"{% if not print_options.make_ab_booklets %} hidden{% endif %}>Kitapçık B önizleme</a>
   {% endif %}
@@ -38,7 +39,7 @@
     <label>Sınıf
       <select name="grade">
         {% for value, label in grades %}
-        <option value="{{ value }}" {% if exam.grade == value or not exam and value == 3 %}selected{% endif %}>{{ label }}</option>
+        <option value="{{ value }}" {% if exam.grade == value or not exam and value == 4 %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </label>
@@ -79,6 +80,11 @@
 
   <div class="pe-pick-layout">
   <section class="pe-assemble">
+    <div class="pe-mix {% if mix_ok %}is-ok{% else %}is-bad{% endif %}" id="pe-mix" data-mix>
+      <strong>Soru dağılımı</strong>
+      <p data-mix-summary>{{ mix_summary }}</p>
+      <p class="pe-mix-warn" data-mix-warn {% if mix_ok or not mix_message %}hidden{% endif %}>{{ mix_message }}</p>
+    </div>
     <div class="pe-assemble-head">
       <div>
         <h2>Sorular nereden gelsin?</h2>
@@ -107,8 +113,9 @@
       <div class="pe-subject-pick">
         {% for q in card.questions %}
         <label class="check">
-          <input type="checkbox" data-pid="{{ q.public_id }}" data-qid="{{ q.id }}" data-slug="{{ card.slug }}" {% if q.public_id in card.selected_ids %}checked{% endif %}>
+          <input type="checkbox" data-pid="{{ q.public_id }}" data-qid="{{ q.id }}" data-slug="{{ card.slug }}" data-difficulty="{{ q.difficulty }}" data-stem="{{ q.stem|truncatechars:70 }}" {% if q.public_id in card.selected_ids %}checked{% endif %}>
           <span>{{ q.topic.name }} — {{ q.stem|truncatechars:90 }}</span>
+          <span class="badge difficulty-{{ q.difficulty }}" data-level="{{ q.difficulty }}">{{ q.get_difficulty_display }}</span>
         </label>
         {% empty %}
         <p class="hint">Bu derste yayınlı soru yok. <a href="{% url 'panel_print_exam_question_new' %}{% if exam and exam.pk %}?exam={{ exam.pk }}{% endif %}">Soru hazırla</a>.</p>
@@ -138,7 +145,25 @@
     <h2>Çıktı seçenekleri</h2>
     <input type="hidden" name="print_options_present" value="1">
     <label class="check"><input type="checkbox" name="include_front_cover" value="1" {% if print_options.include_front_cover %}checked{% endif %}> Öne kapak sayfası ekle</label>
+    <label>Kurs ön kapağı
+      <input type="file" name="front_cover_image" accept="image/*">
+    </label>
+    <p class="hint">Boşsa orijinal MaarifHoca ön kapağı basılır. Kurs kapağı yüklenince o görsel olduğu gibi basılır.</p>
+    {% if exam.front_cover_image %}
+    <p class="hint">Yüklü ön kapak: {{ exam.front_cover_image.name }}</p>
+    <img src="{{ exam.front_cover_image.url }}" alt="Ön kapak" style="max-width:140px;height:auto;border-radius:8px;margin:4px 0 8px;">
+    <label class="check"><input type="checkbox" name="clear_front_cover_image" value="1"> Ön kapağı kaldır, orijinale dön</label>
+    {% endif %}
     <label class="check"><input type="checkbox" name="include_back_cover" value="1" {% if print_options.include_back_cover %}checked{% endif %}> Kaynak künyesi / arka kapak</label>
+    <label>Kurs arka kapağı
+      <input type="file" name="back_cover_image" accept="image/*">
+    </label>
+    <p class="hint">Boşsa orijinal MaarifHoca arka kapağı basılır. Veli karekodu arka kapakta aynı yerde kalır.</p>
+    {% if exam.back_cover_image %}
+    <p class="hint">Yüklü arka kapak: {{ exam.back_cover_image.name }}</p>
+    <img src="{{ exam.back_cover_image.url }}" alt="Arka kapak" style="max-width:140px;height:auto;border-radius:8px;margin:4px 0 8px;">
+    <label class="check"><input type="checkbox" name="clear_back_cover_image" value="1"> Arka kapağı kaldır, orijinale dön</label>
+    {% endif %}
     <label class="check"><input type="checkbox" name="include_optical" value="1" {% if print_options.include_optical %}checked{% endif %}> Optik form ekle — ayrı sayfaya basılır</label>
     <label class="check"><input type="checkbox" name="include_optical_logo" value="1" {% if print_options.include_optical_logo %}checked{% endif %}> Optik sayfasında kurum logosu</label>
     <label>Kurum logosu
@@ -154,13 +179,15 @@
     <p class="hint">Çözümler de ayrı sayfadadır; öğrenci kitapçığına karışmaz.</p>
     <label class="check"><input type="checkbox" name="make_ab_booklets" value="1" {% if print_options.make_ab_booklets %}checked{% endif %}> A ve B iki kitapçık oluştur</label>
     <p class="hint">Aynı sorular kullanılır. B kitapçığında her dersin soru yerleri değişir. A ve B ayrı basılır; optik formda kitapçık türü işaretli gelir.</p>
+    <label class="check"><input type="checkbox" name="auto_pack" value="1" {% if print_options.auto_pack %}checked{% endif %}> Sayfa tasarrufu için aynı ders sorularını otomatik sırala</label>
+    <p class="hint">Kitapçık önizlemede her dersin soruları sütun yüksekliğine göre daha az sayfaya sığacak biçimde kendi içinde sıralanır; cevap anahtarı ve optik form otomatik uyarlanır.</p>
   </section>
 
   <details style="margin:16px 0;">
     <summary style="cursor:pointer;font-weight:600;">Gelişmiş soru kimlikleri</summary>
     <p class="hint">Yayınlı soru kimlikleri. Kayıtta ders sırası korunur. En fazla {{ max_questions }}.</p>
-    <textarea name="question_ids" id="print-exam-ids" rows="6" placeholder="q_tr_1">{% for row in selected %}{{ row.question.public_id }}{% if not forloop.last %}
-{% endif %}{% endfor %}</textarea>
+    <textarea name="question_ids" id="print-exam-ids" rows="6" placeholder="q_tr_1">{% if posted_id_text %}{{ posted_id_text }}{% else %}{% for row in selected %}{{ row.question.public_id }}{% if not forloop.last %}
+{% endif %}{% endfor %}{% endif %}</textarea>
   </details>
 
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
@@ -248,5 +275,6 @@
 {% endif %}
 <script src="{% static 'panel/print-exam-form.js' %}?v=2"></script>
 <script src="{% static 'panel/print-exam-assemble.js' %}?v=1"></script>
+<script src="{% static 'panel/print-exam-difficulty.js' %}?v=1"></script>
 <script src="{% static 'panel/print-exam-pick-preview.js' %}?v=3"></script>
 {% endblock %}

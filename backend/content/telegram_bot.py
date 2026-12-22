@@ -1559,7 +1559,10 @@ def _ingest_photo_worker(
                     place_telegram_question_in_ilkokul,
                 )
 
-                result.question = place_telegram_question_in_ilkokul(result.question)
+                result.question = place_telegram_question_in_ilkokul(
+                    result.question,
+                    caption=(message.get("caption") or ""),
+                )
                 result.topic_auto_detected = True
 
             if archive_label and result.question:

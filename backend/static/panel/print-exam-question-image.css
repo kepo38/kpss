@@ -34,3 +34,20 @@
 .pe-q-status:empty {
   display: none;
 }
+.pe-q-del {
+  color: #b91c1c;
+  border-color: rgba(185, 28, 28, 0.35);
+}
+.pe-q-del:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+.pe-table-headers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pe-table-headers[hidden],
+.pe-table-headers input[hidden] {
+  display: none;
+}

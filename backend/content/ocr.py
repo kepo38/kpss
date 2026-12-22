@@ -1236,6 +1236,7 @@ class OcrQuestionResult:
     option_image_bytes: dict[str, bytes] | None = None
     geometry_annotations: list[dict[str, Any]] | None = None
     annotated_image_bytes: bytes | None = None
+    option_table_headers: list[str] | None = None
     diagnostics: dict[str, Any] | None = None
 
 

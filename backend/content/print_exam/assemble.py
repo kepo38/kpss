@@ -9,6 +9,7 @@ from content.models import PrintExam, PrintExamItem, Question
 from .bank import ilkokul_questions
 from .booklet import replace_exam_questions
 from .constants import MAX_QUESTIONS, OPTION_SET
+from .difficulty import LEVELS, MEDIUM, target_counts
 
 # Demo kitapçık kotası. Ekrandaki Fen 10 değil; mevcut 4. sınıf dağılımı.
 SUBJECT_TARGETS: tuple[tuple[str, str, int], ...] = (
@@ -31,9 +32,24 @@ def _published_for_slug(slug: str):
     )
 
 
-def subject_cards(exam: PrintExam | None) -> list[dict]:
+def subject_cards(
+    exam: PrintExam | None, selected_public_ids: list[str] | None = None
+) -> list[dict]:
     selected_by_slug: dict[str, list[Question]] = {slug: [] for slug, _n, _t in SUBJECT_TARGETS}
-    if exam is not None and getattr(exam, "pk", None):
+    if selected_public_ids is not None:
+        by_id = {
+            question.public_id: question
+            for question in Question.objects.filter(
+                public_id__in=selected_public_ids
+            ).select_related("topic", "topic__subject")
+        }
+        for pid in selected_public_ids:
+            question = by_id.get(pid)
+            if question is None:
+                continue
+            slug = question.topic.subject.slug
+            selected_by_slug.setdefault(slug, []).append(question)
+    elif exam is not None and getattr(exam, "pk", None):
         items = (
             PrintExamItem.objects.filter(exam=exam)
             .select_related("question", "question__topic", "question__topic__subject")
@@ -97,13 +113,21 @@ def autofill_question_ids(
         have = list(grouped.get(slug) or [])
         seen = set(have)
         if len(have) < target:
-            for question in _published_for_slug(slug):
-                if question.public_id in seen:
-                    continue
+            chosen = _questions_by_ids(
+                [pid for ids in grouped.values() for pid in ids]
+            )
+            others = sum(
+                len(ids) for other, ids in grouped.items() if other != slug
+            )
+            final_n = min(MAX_QUESTIONS, others + target)
+            pool = list(_published_for_slug(slug))
+            while len(have) < target:
+                question = _pick_for_mix(pool, seen, chosen, final_n)
+                if question is None:
+                    break
                 have.append(question.public_id)
                 seen.add(question.public_id)
-                if len(have) >= target:
-                    break
+                chosen.append(question)
         grouped[slug] = have[:target] if len(have) > target and subject_slug is None else have
 
     ordered: list[str] = []
@@ -114,6 +138,38 @@ def autofill_question_ids(
         if slug not in known:
             ordered.extend(ids)
     return ordered[:MAX_QUESTIONS]
+
+
+def _questions_by_ids(public_ids: list[str]) -> list[Question]:
+    by_id = {
+        question.public_id: question
+        for question in Question.objects.filter(public_id__in=public_ids)
+    }
+    return [by_id[pid] for pid in public_ids if pid in by_id]
+
+
+def _pick_for_mix(
+    pool: list[Question],
+    seen: set[str],
+    chosen: list[Question],
+    final_n: int,
+) -> Question | None:
+    targets = target_counts(final_n)
+    have = {level: 0 for level in LEVELS}
+    for question in chosen:
+        level = question.difficulty if question.difficulty in LEVELS else MEDIUM
+        have[level] += 1
+    best = None
+    best_need = None
+    for question in pool:
+        if question.public_id in seen:
+            continue
+        level = question.difficulty if question.difficulty in LEVELS else MEDIUM
+        need = targets[level] - have[level]
+        if best is None or need > best_need:
+            best = question
+            best_need = need
+    return best
 
 
 def normalize_subject_order(public_ids: list[str]) -> list[str]:

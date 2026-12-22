@@ -95,14 +95,14 @@ COVER_DEFAULTS = {
 
 HIDE = "-"
 
-# Basılı orijinal afişteki sabitler. Aynıysa afiş olduğu gibi kalır.
+# Basılı orijinal afişteki sabitler. Harf, toplam soru ve süre aynıysa o alanlar yeniden çizilmez.
 COVER_ART_KIND = "A"
-COVER_ART_QUESTIONS = 65
+COVER_ART_QUESTIONS = 60
 COVER_ART_MINUTES = 90
 
 
 def cover_overlay_state(exam: PrintExam | None, booklet_kind: str) -> dict[str, bool | str]:
-    """Ön kapakta yalnızca değişen harf, soru sayısı ve süre basılır."""
+    """Ön kapakta değişen harf, toplam soru sayısı ve süre ayrıca basılır."""
     kind = (booklet_kind or COVER_ART_KIND).strip().upper() or COVER_ART_KIND
     questions = 0
     minutes = COVER_ART_MINUTES

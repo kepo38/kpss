@@ -1,0 +1,38 @@
+.pe-wm-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 6px 12px;
+  border: 1px solid var(--border-soft, #2a3344);
+  border-radius: 999px;
+  color: #d7deea;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.pe-wm-toggle span {
+  white-space: nowrap;
+}
+
+.pe-wm-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: #c9a227;
+  cursor: pointer;
+}
+
+.pe-wm-toggle.is-off {
+  color: #8b95a8;
+}
+
+.pe-preview-off {
+  opacity: 0.42;
+  pointer-events: none;
+  cursor: default;
+}

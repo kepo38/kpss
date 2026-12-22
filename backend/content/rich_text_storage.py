@@ -42,7 +42,20 @@ def normalize_field(field: str, text: str, *, html: str = "") -> str:
 
 def normalize_question_for_storage(question: Question) -> None:
     """Soru metin alanlarını yerinde normalize et (kayıt öncesi)."""
-    question.stem = normalize_pasted_stem(question.stem or "")
+    from .option_table_detect import (
+        attach_optcols_marker,
+        extract_optcols_marker,
+        strip_optcols_marker,
+    )
+
+    raw_stem = question.stem or ""
+    opt_headers = extract_optcols_marker(raw_stem)
+    norm_stem = normalize_pasted_stem(
+        strip_optcols_marker(raw_stem) if opt_headers else raw_stem
+    )
+    question.stem = (
+        attach_optcols_marker(norm_stem, opt_headers) if opt_headers else norm_stem
+    )
     for attr in _OPTION_FIELDS:
         setattr(question, attr, normalize_pasted_option(getattr(question, attr) or ""))
     if question.solution:
