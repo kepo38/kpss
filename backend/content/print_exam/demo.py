@@ -14,7 +14,7 @@ DEMO_EXAM_TITLE = "4. Sınıf Deneme Sınavı"
 # konu slug, public_id, stem, A–E, doğru, kısa çözüm
 _DEMO: tuple[tuple[str, ...], ...] = (
     (
-        "ilk-tr-ana-dusunce",
+        "ilk-tr-paragraf",
         "ilk_demo_tr1",
         "«Güneş doğunca kuşlar öter.» cümlesinde yüklem hangisidir?",
         "Güneş",
@@ -26,7 +26,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Yüklem işi bildiren sözcüktür: öter.",
     ),
     (
-        "ilk-tr-ses",
+        "ilk-tr-sozcuk-anlam",
         "ilk_demo_tr2",
         "«Kalem» sözcüğü hangi türdedir?",
         "Fiil",
@@ -38,7 +38,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Kalem varlık adıdır.",
     ),
     (
-        "ilk-tr-noktalama",
+        "ilk-tr-yazim-noktalama",
         "ilk_demo_tr3",
         "Hangisi büyük harfle yazılır?",
         "ankara",
@@ -50,7 +50,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Ülke adları büyük harfle yazılır.",
     ),
     (
-        "ilk-tr-ana-dusunce",
+        "ilk-tr-paragraf",
         "ilk_demo_tr4",
         "«Ali topu arkadaşına verdi.» cümlesinde belirtili nesne hangisidir?",
         "Ali",
@@ -62,7 +62,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Neyin verildiği: topu.",
     ),
     (
-        "ilk-tr-ses",
+        "ilk-tr-sozcuk-anlam",
         "ilk_demo_tr5",
         "Hangisi zıt anlamlı çiftidir?",
         "büyük – iri",
@@ -74,7 +74,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Sıcak ve soğuk birbirinin zıddıdır.",
     ),
     (
-        "ilk-tr-ana-dusunce",
+        "ilk-tr-paragraf",
         "ilk_demo_tr6",
         "«Kuşlar sabah erkenden ötmeye başladı.» cümlesinde özne hangisidir?",
         "Kuşlar",
@@ -86,7 +86,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "İşi yapan: kuşlar.",
     ),
     (
-        "ilk-tr-ses",
+        "ilk-tr-sozcuk-anlam",
         "ilk_demo_tr7",
         "Hangisi özel isimdir?",
         "şehir",
@@ -98,7 +98,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Ankara özel addır.",
     ),
     (
-        "ilk-tr-noktalama",
+        "ilk-tr-yazim-noktalama",
         "ilk_demo_tr8",
         "Cümle sonunda hangi noktalama işareti kullanılır?",
         "Virgül",
@@ -110,7 +110,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Bildirme cümlesi nokta ile biter.",
     ),
     (
-        "ilk-tr-ana-dusunce",
+        "ilk-tr-paragraf",
         "ilk_demo_tr9",
         "«Elif kitap okumayı çok sever.» cümlesinde nesne hangisidir?",
         "Elif",
@@ -122,7 +122,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Okunan şey: kitap.",
     ),
     (
-        "ilk-tr-ses",
+        "ilk-tr-sozcuk-anlam",
         "ilk_demo_tr10",
         "Hangisi eş anlamlıdır?",
         "aç – tok",
@@ -134,7 +134,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Yanıt ile cevap aynı anlamdadır.",
     ),
     (
-        "ilk-tr-noktalama",
+        "ilk-tr-yazim-noktalama",
         "ilk_demo_tr11",
         "Hangisinin yazımı doğrudur?",
         "herkez",
@@ -146,7 +146,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Doğrusu yalnızdır.",
     ),
     (
-        "ilk-tr-ana-dusunce",
+        "ilk-tr-paragraf",
         "ilk_demo_tr12",
         "«Yağmur yağınca sokaklar ıslandı.» cümlesinde neden hangisidir?",
         "Yağmur yağınca",
@@ -158,7 +158,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Islanmanın nedeni yağmurun yağmasıdır.",
     ),
     (
-        "ilk-tr-ses",
+        "ilk-tr-sozcuk-anlam",
         "ilk_demo_tr13",
         "«Koşmak» sözcüğü hangi türdedir?",
         "İsim",
@@ -170,7 +170,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Koşmak iş bildiren fiildir.",
     ),
     (
-        "ilk-tr-noktalama",
+        "ilk-tr-yazim-noktalama",
         "ilk_demo_tr14",
         "Soru cümlesinin sonuna hangisi konur?",
         "Nokta",
@@ -182,7 +182,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Soru cümlesi soru işaretiyle biter.",
     ),
     (
-        "ilk-tr-ana-dusunce",
+        "ilk-tr-paragraf",
         "ilk_demo_tr15",
         "«Minik kedi süt içti.» cümlesinde niteleyen sözcük hangisidir?",
         "Minik",
@@ -374,7 +374,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "1 saat = 60 dakika.",
     ),
     (
-        "ilk-fen-madde",
+        "ilk-fen-madde-ozellik",
         "ilk_demo_fen1",
         "Suyun katı hâli hangisidir?",
         "Buhar",
@@ -386,7 +386,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Su donunca buz olur.",
     ),
     (
-        "ilk-fen-canli",
+        "ilk-fen-insan-cevre",
         "ilk_demo_fen2",
         "Bitkiler fotosentezde havaya ne verir?",
         "Karbondioksit",
@@ -398,7 +398,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Fotosentezde oksijen açığa çıkar.",
     ),
     (
-        "ilk-fen-dunya",
+        "ilk-fen-yer-kabugu",
         "ilk_demo_fen3",
         "Dünya’nın doğal uydusu hangisidir?",
         "Güneş",
@@ -410,7 +410,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Dünya’nın uydusu Ay’dır.",
     ),
     (
-        "ilk-fen-canli",
+        "ilk-fen-insan-cevre",
         "ilk_demo_fen4",
         "Hangisi canlıdır?",
         "Taş",
@@ -422,7 +422,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Ağaç büyür, beslenir; canlıdır.",
     ),
     (
-        "ilk-fen-madde",
+        "ilk-fen-madde-ozellik",
         "ilk_demo_fen5",
         "Hangisi bir ısı kaynağıdır?",
         "Buz",
@@ -434,7 +434,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Güneş ısı ve ışık kaynağıdır.",
     ),
     (
-        "ilk-fen-madde",
+        "ilk-fen-madde-ozellik",
         "ilk_demo_fen6",
         "Suyun gaz hâli hangisidir?",
         "Buz",
@@ -446,7 +446,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Su ısınınca buhar olur.",
     ),
     (
-        "ilk-fen-canli",
+        "ilk-fen-besinlerimiz",
         "ilk_demo_fen7",
         "Hangisi bir duyu organıdır?",
         "Kalp",
@@ -458,7 +458,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Göz görme organıdır.",
     ),
     (
-        "ilk-fen-dunya",
+        "ilk-fen-aydinlatma-ses",
         "ilk_demo_fen8",
         "Dünya’nın ısı ve ışık kaynağı hangisidir?",
         "Ay",
@@ -470,7 +470,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Güneş Dünya’yı ısıtır ve aydınlatır.",
     ),
     (
-        "ilk-fen-canli",
+        "ilk-fen-insan-cevre",
         "ilk_demo_fen9",
         "Bitkiler besinlerini nerede üretir?",
         "Kök",
@@ -482,7 +482,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Fotosentez yaprakta olur.",
     ),
     (
-        "ilk-fen-madde",
+        "ilk-fen-kuvvet",
         "ilk_demo_fen10",
         "Hangisi mıknatıs tarafından çekilir?",
         "Tahta",
@@ -494,7 +494,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Mıknatıs demiri çeker.",
     ),
     (
-        "ilk-fen-dunya",
+        "ilk-fen-yer-kabugu",
         "ilk_demo_fen11",
         "Gece-gündüz oluşmasının nedeni nedir?",
         "Ay’ın dönmesi",
@@ -506,7 +506,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Dünya kendi ekseninde dönünce gece-gündüz olur.",
     ),
     (
-        "ilk-fen-canli",
+        "ilk-fen-besinlerimiz",
         "ilk_demo_fen12",
         "Hangisi sağlıklı yaşam için gereklidir?",
         "Düzensiz uyku",
@@ -518,7 +518,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Dengeli beslenme sağlığı korur.",
     ),
     (
-        "ilk-fen-madde",
+        "ilk-fen-madde-ozellik",
         "ilk_demo_fen13",
         "Buzun erimesi hangi hâl değişimidir?",
         "Donma",
@@ -530,7 +530,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Katı buz sıvı suya dönüşür: erime.",
     ),
     (
-        "ilk-fen-dunya",
+        "ilk-fen-yer-kabugu",
         "ilk_demo_fen14",
         "Dünya’nın şekli hangisine benzer?",
         "Küp",
@@ -542,7 +542,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Dünya küreye benzer.",
     ),
     (
-        "ilk-fen-canli",
+        "ilk-fen-besinlerimiz",
         "ilk_demo_fen15",
         "İnsanlar solunumda havadan ne alır?",
         "Karbondioksit",
@@ -698,7 +698,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Son peygamber Hz. Muhammed’dir.",
     ),
     (
-        "ilk-din-ibadet",
+        "ilk-din-gunluk",
         "ilk_demo_din3",
         "Günde kaç vakit namaz kılınır?",
         "2",
@@ -722,7 +722,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Dürüstlük güzel ahlaktandır.",
     ),
     (
-        "ilk-din-ibadet",
+        "ilk-din-gunluk",
         "ilk_demo_din5",
         "Oruç hangi ayda tutulur?",
         "Muharrem",
@@ -734,7 +734,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Oruç Ramazan ayında tutulur.",
     ),
     (
-        "ilk-ing-kelime",
+        "ilk-ing-school",
         "ilk_demo_ing1",
         "«Cat» sözcüğünün Türkçesi nedir?",
         "Köpek",
@@ -746,7 +746,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Cat = kedi.",
     ),
     (
-        "ilk-ing-kelime",
+        "ilk-ing-school",
         "ilk_demo_ing2",
         "«Good morning» ne demektir?",
         "İyi geceler",
@@ -758,7 +758,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Good morning = günaydın.",
     ),
     (
-        "ilk-ing-kelime",
+        "ilk-ing-school",
         "ilk_demo_ing3",
         "Hangisi bir renktir?",
         "apple",
@@ -770,7 +770,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Blue = mavi, bir renktir.",
     ),
     (
-        "ilk-ing-okuma",
+        "ilk-ing-classroom",
         "ilk_demo_ing4",
         "«I am a student.» cümlesinin anlamı nedir?",
         "Ben öğretmenim.",
@@ -782,7 +782,7 @@ _DEMO: tuple[tuple[str, ...], ...] = (
         "Student = öğrenci.",
     ),
     (
-        "ilk-ing-okuma",
+        "ilk-ing-classroom",
         "ilk_demo_ing5",
         "«How old are you?» ne sorar?",
         "Adın ne?",

@@ -25,6 +25,79 @@
   margin: 0;
   font-size: 1.15rem;
 }
+.pe-exclude-exams {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.pe-exclude-exams h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.pe-exclude-exams .hint {
+  margin: 0 0 8px;
+}
+.pe-exclude-exams label.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 6px 0;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 14px;
+}
+.pe-subject-order {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.pe-subject-order h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  color: #f3f5f8;
+}
+.pe-subject-order-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pe-subject-order-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #f3f5f8;
+}
+.pe-order-n {
+  width: 1.4rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #c9a86c;
+}
+.pe-order-include {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  margin: 0;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 600;
+  color: #f3f5f8;
+  cursor: pointer;
+}
+.pe-order-name { flex: 1; font-weight: 600; }
+.pe-subject-order-list li.is-off { opacity: 0.55; }
+.pe-subject-card.is-off { opacity: 0.55; }
+.pe-subject-card.is-off .pe-subject-actions .btn { pointer-events: none; }
+.pe-order-actions { display: flex; gap: 6px; }
+.pe-order-actions .btn { padding: 4px 10px; font-size: 13px; }
+.pe-order-actions .btn:disabled { opacity: 0.4; cursor: default; }
 .pe-subject-card {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
@@ -58,6 +131,23 @@
 .pe-subject-count {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+.pe-subject-quota {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.pe-subject-quota label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c5ced8;
+  font-size: 0.85rem;
+}
+.pe-subject-quota input {
+  width: 4.2rem;
+  padding: 4px 6px;
 }
 .pe-subject-bar {
   height: 6px;

@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'panel/print-exam-assemble.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'panel/print-exam-assemble.css' %}?v=9">
 <link rel="stylesheet" href="{% static 'panel/print-exam-pick-preview.css' %}?v=4">
 <div class="crumb">
   <a href="{% url 'panel_home' %}">Dersler</a> /
@@ -92,28 +92,68 @@
       </div>
       <button class="btn btn-primary" type="submit" name="action" value="autofill_all">Hepsini otomatik doldur</button>
     </div>
+    <div class="pe-exclude-exams">
+      <h3>Önceki denemelerde kullanılan sorular</h3>
+      <p class="hint">İşaretlenen denemelerde geçen sorular bu denemeye alınmaz. Otomatik doldurma da bunları seçmez.</p>
+      <input type="hidden" name="exclude_exams_present" value="1">
+      {% for prior in prior_exams %}
+      <label class="check">
+        <input type="checkbox" name="exclude_exam" value="{{ prior.id }}" data-exclude-exam {% if prior.id in exclude_exam_ids %}checked{% endif %}>
+        <span>{{ prior.title }}</span>
+      </label>
+      {% empty %}
+      <p class="hint">Kayıtlı deneme yok.</p>
+      {% endfor %}
+    </div>
+    <div class="pe-subject-order" id="pe-subject-order">
+      <h3>Ders sırası</h3>
+      <p class="hint">Tüm dersler varsayılan olarak seçilidir. Tik kaldırılan ders denemeye eklenmez. Kitapçık, optik form ve kapaktaki ders sırası. Yukarı / Aşağı ile değiştirin; kayıtta numaralar buna göre yenilenir.</p>
+      <input type="hidden" name="included_subjects_present" value="1">
+      <ol class="pe-subject-order-list" data-order-list>
+        {% for row in subject_order %}
+        <li data-slug="{{ row.slug }}" class="{% if not row.included %}is-off{% endif %}">
+          <span class="pe-order-n" data-order-n>{{ forloop.counter }}</span>
+          <label class="pe-order-include">
+            <input type="checkbox" name="include_subject" value="{{ row.slug }}" data-include-subject {% if row.included %}checked{% endif %}>
+            <span class="pe-order-name">{{ row.name }}</span>
+          </label>
+          <span class="pe-order-actions">
+            <button class="btn btn-ghost" type="button" data-order-up {% if forloop.first %}disabled{% endif %}>Yukarı</button>
+            <button class="btn btn-ghost" type="button" data-order-down {% if forloop.last %}disabled{% endif %}>Aşağı</button>
+          </span>
+        </li>
+        {% endfor %}
+      </ol>
+      <input type="hidden" name="subject_order" id="pe-subject-order-field" value="{{ subject_order_value }}">
+      <input type="hidden" name="subject_counts_present" value="1">
+    </div>
     {% for card in subject_cards %}
-    <article class="pe-subject-card" data-slug="{{ card.slug }}" data-target="{{ card.target }}">
+    <article class="pe-subject-card{% if not card.included %} is-off{% endif %}" data-slug="{{ card.slug }}" data-name="{{ card.name }}" data-target="{{ card.target }}">
       <div class="pe-subject-top">
         <div>
           <h3>{{ card.name }}</h3>
           <p class="pe-subject-meta">
-            Havuzda {{ card.pool_count }} uygun soru.
-            <span data-missing class="{% if card.missing %}is-short{% endif %}">{% if card.missing %}{{ card.missing }} soru eksik{% else %}Kota tamam{% endif %}</span>
-            {% if card.pool_short %} · havuz kotadan {{ card.pool_short }} eksik{% endif %}
+            Havuzda <span data-pool-count>{{ card.pool_count }}</span> uygun soru.
+            <span data-missing class="{% if card.missing or card.extra %}is-short{% endif %}">{% if not card.included %}Denemeye eklenmez{% elif card.extra %}{{ card.extra }} soru fazla{% elif card.missing %}{{ card.missing }} soru eksik{% else %}Kota tamam{% endif %}</span>
+            <span data-pool-short{% if not card.included or not card.pool_short %} hidden{% endif %}> · havuz kotadan {{ card.pool_short }} eksik</span>
           </p>
         </div>
-        <div class="pe-subject-count" data-count>{{ card.selected_count }} / {{ card.target }}</div>
+        <div class="pe-subject-quota">
+          <label>Soru sayısı
+            <input type="number" name="subject_count_{{ card.slug }}" min="0" max="{{ max_questions }}" value="{{ card.target }}" data-subject-count>
+          </label>
+          <div class="pe-subject-count" data-count>{{ card.selected_count }} / {{ card.target }}</div>
+        </div>
       </div>
-      <div class="pe-subject-bar"><span data-bar style="width:{% widthratio card.selected_count card.target 100 %}%"></span></div>
+      <div class="pe-subject-bar"><span data-bar style="width:{% if card.target %}{% widthratio card.selected_count card.target 100 %}{% else %}0{% endif %}%"></span></div>
       <div class="pe-subject-actions">
         <button class="btn btn-ghost" type="submit" name="action" value="autofill" onclick="this.form.autofill_subject.value='{{ card.slug }}'">Otomatik doldur</button>
         <button class="btn btn-ghost" type="button" data-pick>Kendim seçeyim</button>
       </div>
       <div class="pe-subject-pick">
         {% for q in card.questions %}
-        <label class="check">
-          <input type="checkbox" data-pid="{{ q.public_id }}" data-qid="{{ q.id }}" data-slug="{{ card.slug }}" data-difficulty="{{ q.difficulty }}" data-stem="{{ q.stem|truncatechars:70 }}" {% if q.public_id in card.selected_ids %}checked{% endif %}>
+        <label class="check"{% if q.public_id in card.blocked_ids %} hidden{% endif %}>
+          <input type="checkbox" data-pid="{{ q.public_id }}" data-qid="{{ q.id }}" data-slug="{{ card.slug }}" data-difficulty="{{ q.difficulty }}" data-stem="{{ q.stem|truncatechars:70 }}" data-used-exams="{{ q.used_exam_ids }}" {% if q.public_id in card.selected_ids and q.public_id not in card.blocked_ids %}checked{% endif %} {% if not card.included or q.public_id in card.blocked_ids %}disabled{% endif %}>
           <span>{{ q.topic.name }} — {{ q.stem|truncatechars:90 }}</span>
           <span class="badge difficulty-{{ q.difficulty }}" data-level="{{ q.difficulty }}">{{ q.get_difficulty_display }}</span>
         </label>
@@ -185,7 +225,7 @@
 
   <details style="margin:16px 0;">
     <summary style="cursor:pointer;font-weight:600;">Gelişmiş soru kimlikleri</summary>
-    <p class="hint">Yayınlı soru kimlikleri. Kayıtta ders sırası korunur. En fazla {{ max_questions }}.</p>
+    <p class="hint">Yayınlı soru kimlikleri. Kayıtta yukarıdaki ders sırası uygulanır. En fazla {{ max_questions }}.</p>
     <textarea name="question_ids" id="print-exam-ids" rows="6" placeholder="q_tr_1">{% if posted_id_text %}{{ posted_id_text }}{% else %}{% for row in selected %}{{ row.question.public_id }}{% if not forloop.last %}
 {% endif %}{% endfor %}{% endif %}</textarea>
   </details>
@@ -274,7 +314,7 @@
 </section>
 {% endif %}
 <script src="{% static 'panel/print-exam-form.js' %}?v=2"></script>
-<script src="{% static 'panel/print-exam-assemble.js' %}?v=1"></script>
-<script src="{% static 'panel/print-exam-difficulty.js' %}?v=1"></script>
+<script src="{% static 'panel/print-exam-assemble.js' %}?v=6"></script>
+<script src="{% static 'panel/print-exam-difficulty.js' %}?v=2"></script>
 <script src="{% static 'panel/print-exam-pick-preview.js' %}?v=3"></script>
 {% endblock %}

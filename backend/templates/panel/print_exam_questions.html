@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'panel/print-exam-pool.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'panel/print-exam-pool.css' %}?v=6">
 <div class="crumb">
   <a href="{% url 'panel_print_exam_list' %}">İlkokul fiziki deneme</a> / Soru havuzu
 </div>
@@ -11,9 +11,26 @@
   Kitapçıkta yalnızca burada yazdığınız yayınlı sorular görünür.
 </p>
 
+<section class="pe-pool-usage" aria-label="Denemelerde kullanılan sorular">
+  <p class="pe-pool-kicker">Denemelerde kullanılan sorular</p>
+  <p class="pe-pool-usage-total">
+    <strong>{{ pool_used }} / {{ pool_total }}</strong>
+    soru en az bir denemede kullanıldı · %{{ pool_used_pct }}
+  </p>
+  <div class="pe-pool-usage-grid">
+    {% for s in subjects %}
+    <div class="pe-pool-usage-row">
+      <strong>{{ s.name }}</strong>
+      <span>{{ s.used_n }} / {{ s.question_n }} soru · %{{ s.used_pct }}</span>
+      <span class="pe-pool-usage-bar" aria-hidden="true"><i style="width: {{ s.used_pct }}%"></i></span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
 <div class="toolbar" style="flex-wrap:wrap;gap:10px;">
   <div style="display:flex;align-items:center;gap:10px;">
-    <strong>{{ question_count }} soru</strong>
+    <strong>Toplam {{ pool_question_total }} soru</strong>
     <a class="btn btn-primary" href="{% url 'panel_print_exam_question_new' %}">Soru hazırla</a>
   </div>
   <a class="btn btn-ghost" href="{% url 'panel_print_exam_list' %}">Deneme Kitapçıkları</a>
@@ -32,6 +49,7 @@
     <a href="?subject={{ s.id }}" class="{% if selected_subject_id == s.id %}is-on{% endif %}">
       <strong>{{ s.name }}</strong>
       <span>{{ s.topic_n }} konu · {{ s.question_n }} soru</span>
+      <span>{{ s.used_n }} denemede · %{{ s.used_pct }}</span>
     </a>
     {% endfor %}
   </div>

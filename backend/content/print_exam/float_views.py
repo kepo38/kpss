@@ -19,6 +19,7 @@ from .float_images import (
     valid_page_key,
     validate_upload,
 )
+from .print_dpi import prepare_question_image_300dpi
 
 staff_required = user_passes_test(lambda u: u.is_active and u.is_staff)
 
@@ -58,7 +59,7 @@ def panel_print_exam_float_upload(request: HttpRequest, exam_id: int) -> JsonRes
         exam=exam,
         booklet_kind=kind,
         page_key=page_key,
-        image=upload,
+        image=prepare_question_image_300dpi(upload),
         x_mm=x,
         y_mm=y,
         w_mm=w,
@@ -98,7 +99,7 @@ def panel_print_exam_float_replace(
     if err:
         return JsonResponse({"ok": False, "error": err}, status=400)
     old_name = row.image.name if row.image else ""
-    row.image = upload
+    row.image = prepare_question_image_300dpi(upload)
     update_fields = ["image"]
     if request.POST.get("w_mm") or request.POST.get("h_mm"):
         x, y, w, h = clamp_box(

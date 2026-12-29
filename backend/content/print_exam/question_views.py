@@ -17,16 +17,24 @@ from content.models import PrintExam, PrintExamItem, Question, Subject, Topic
 
 from content.ocr_gemini import gemini_configured
 
-from .assemble import normalize_subject_order, replace_questions_preserving_key
+from .assemble import (
+    normalize_subject_order,
+    subject_is_included,
+    replace_questions_preserving_key,
+    subject_order_for_exam,
+)
 from .bank import (
     ensure_ilkokul_curriculum,
     ilkokul_questions,
     ilkokul_seed_topic_slugs,
     ilkokul_subjects,
+    subtopics_for_topic_slug,
 )
 from .booklet import question_print_row, replace_exam_questions
-from .constants import MAX_QUESTIONS
+from .constants import MAX_QUESTIONS, OPTIONS
 from .float_images import validate_upload
+from .layout import set_question_image_box, set_question_image_side
+from .print_dpi import prepare_question_image_300dpi, whiten_field_file_300dpi
 
 staff_required = user_passes_test(lambda u: u.is_active and u.is_staff)
 
@@ -100,14 +108,21 @@ def _raster_image_error(upload) -> str:
     return ""
 
 
-def _replace_question_file(question: Question, field: str, upload) -> None:
+def _replace_question_file(
+    question: Question, field: str, upload, *, process_300dpi: bool = True
+) -> None:
     current = getattr(question, field)
     old_name = current.name if current else ""
-    setattr(question, field, upload)
+    setattr(
+        question,
+        field,
+        prepare_question_image_300dpi(upload) if process_300dpi else upload,
+    )
     question.save(update_fields=[field])
     stored = getattr(question, field)
     if old_name and stored and old_name != stored.name:
         stored.storage.delete(old_name)
+    _sync_visual_option_flag(question, field)
 
 
 def _clear_question_file(question: Question, field: str) -> None:
@@ -118,6 +133,19 @@ def _clear_question_file(question: Question, field: str) -> None:
     question.save(update_fields=[field])
     if old_name and storage:
         storage.delete(old_name)
+    _sync_visual_option_flag(question, field)
+
+
+def _sync_visual_option_flag(question: Question, field: str = "") -> None:
+    if field and not field.startswith("option_"):
+        return
+    visual = any(
+        bool(getattr(question, f"option_{letter}_image", None))
+        for letter in "abcd"
+    )
+    if question.options_are_images != visual:
+        question.options_are_images = visual
+        question.save(update_fields=["options_are_images"])
 
 
 def _apply_question_post(request: HttpRequest, question: Question, topic: Topic) -> None:
@@ -146,7 +174,14 @@ def _apply_question_post(request: HttpRequest, question: Question, topic: Topic)
     else:
         question.stem = strip_optcols_marker(raw_stem)
     question.stem_below = (request.POST.get("stem_below") or "").strip()
-    question.subtopic = (topic.name or "")[:160]
+    allowed_subs = subtopics_for_topic_slug(topic.slug)
+    posted_sub = (request.POST.get("subtopic") or "").strip()[:160]
+    if allowed_subs and posted_sub in allowed_subs:
+        question.subtopic = posted_sub
+    elif posted_sub and not allowed_subs:
+        question.subtopic = posted_sub
+    else:
+        question.subtopic = (topic.name or "")[:160]
     question.option_a = (request.POST.get("option_a") or "").strip()[:500]
     question.option_b = (request.POST.get("option_b") or "").strip()[:500]
     question.option_c = (request.POST.get("option_c") or "").strip()[:500]
@@ -168,12 +203,46 @@ def _apply_question_post(request: HttpRequest, question: Question, topic: Topic)
     if "stem_image_position" in request.POST:
         pos = (request.POST.get("stem_image_position") or "").strip().lower()
         question.stem_image_position = "above" if pos == "above" else "below"
+    if "stem_image_side" in request.POST:
+        from .layout import normalize_image_side
+
+        stored = (
+            dict(question.image_layout)
+            if isinstance(question.image_layout, dict)
+            else {}
+        )
+        side = normalize_image_side(request.POST.get("stem_image_side"))
+        if side == "center":
+            stored.pop("side", None)
+        else:
+            stored["side"] = side
+        question.image_layout = stored
     image = request.FILES.get("image")
     if image and not _raster_image_error(image):
-        question.image = image
+        question.image = prepare_question_image_300dpi(image)
+    image_2 = request.FILES.get("image_2")
+    if image_2 and not _raster_image_error(image_2):
+        question.image_2 = prepare_question_image_300dpi(image_2)
     sol_img = request.FILES.get("solution_image")
     if sol_img and not _raster_image_error(sol_img):
-        question.solution_image = sol_img
+        question.solution_image = prepare_question_image_300dpi(sol_img)
+    from content.option_image_crop import VISUAL_OPTION_PLACEHOLDER
+
+    for letter in "abcd":
+        upload = request.FILES.get(f"option_{letter}_image")
+        if upload and not _raster_image_error(upload):
+            setattr(
+                question,
+                f"option_{letter}_image",
+                prepare_question_image_300dpi(upload),
+            )
+        image = getattr(question, f"option_{letter}_image", None)
+        text = (getattr(question, f"option_{letter}") or "").strip()
+        if image and not text:
+            setattr(question, f"option_{letter}", VISUAL_OPTION_PLACEHOLDER)
+    question.options_are_images = any(
+        bool(getattr(question, f"option_{letter}_image", None)) for letter in "abcd"
+    )
 
 
 @login_required
@@ -189,6 +258,11 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
     subjects = list(
         ilkokul_subjects().annotate(
             question_n=Count("topics__questions", distinct=True),
+            used_n=Count(
+                "topics__questions",
+                filter=Q(topics__questions__print_exam_items__isnull=False),
+                distinct=True,
+            ),
             topic_n=Count(
                 "topics",
                 filter=Q(topics__is_active=True),
@@ -196,6 +270,15 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
             ),
         )
     )
+    pool_total = 0
+    pool_used = 0
+    for subject in subjects:
+        subject.used_pct = (
+            round(100 * subject.used_n / subject.question_n) if subject.question_n else 0
+        )
+        pool_total += subject.question_n
+        pool_used += subject.used_n
+    pool_used_pct = round(100 * pool_used / pool_total) if pool_total else 0
     topics = []
     selected_subject = None
     if selected_subject_id:
@@ -226,6 +309,10 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
             "selected_subject": selected_subject,
             "pool_bolum": pool_bolum,
             "question_count": qs.count(),
+            "pool_question_total": ilkokul_questions().count(),
+            "pool_total": pool_total,
+            "pool_used": pool_used,
+            "pool_used_pct": pool_used_pct,
             "gemini_ok": gemini_configured(),
         },
     )
@@ -280,6 +367,8 @@ def panel_print_exam_question_edit(
             messages.error(request, "Soru metni gerekli.")
         elif request.FILES.get("image") and _raster_image_error(request.FILES.get("image")):
             messages.error(request, _raster_image_error(request.FILES.get("image")))
+        elif request.FILES.get("image_2") and _raster_image_error(request.FILES.get("image_2")):
+            messages.error(request, _raster_image_error(request.FILES.get("image_2")))
         elif request.FILES.get("solution_image") and _raster_image_error(
             request.FILES.get("solution_image")
         ):
@@ -289,28 +378,41 @@ def panel_print_exam_question_edit(
         else:
             obj = question or Question(public_id=f"ilk_{uuid.uuid4().hex[:10]}")
             _apply_question_post(request, obj, topic)
-            if not obj.option_a:
+            if not obj.option_a and not obj.option_a_image:
                 messages.error(request, "A şıkkı gerekli.")
             else:
                 obj.save()
                 if exam and not PrintExamItem.objects.filter(exam=exam, question=obj).exists():
+                    if not subject_is_included(exam, obj.topic.subject.slug):
+                        messages.error(
+                            request,
+                            "Bu ders denemede seçili değil; soru kitapçığa eklenmedi.",
+                        )
+                        return redirect("panel_print_exam_question_edit", question_id=obj.pk)
                     ids = list(
                         PrintExamItem.objects.filter(exam=exam)
                         .order_by("number")
                         .values_list("question__public_id", flat=True)
                     )
                     ids.append(obj.public_id)
-                    replace_exam_questions(exam, ids)
+                    replace_exam_questions(
+                        exam,
+                        normalize_subject_order(ids, subject_order_for_exam(exam)),
+                    )
                     messages.success(request, "Soru kaydedildi ve kitapçığa eklendi.")
                     return redirect("panel_print_exam_edit", exam_id=exam.pk)
                 messages.success(request, "Soru kaydedildi.")
                 return redirect("panel_print_exam_question_edit", question_id=obj.pk)
 
     topics = []
+    subtopics_by_topic: dict[str, list[str]] = {}
     for s in subjects:
         for t in s.topics.all():
             if t.is_active:
                 topics.append(t)
+                subs = subtopics_for_topic_slug(t.slug)
+                if subs:
+                    subtopics_by_topic[str(t.id)] = subs
     exam_choices = []
     added_by_exam: dict[int, object] = {}
     if question is not None:
@@ -333,6 +435,16 @@ def panel_print_exam_question_edit(
         hdrs[1] if len(hdrs) > 1 else "",
         hdrs[2] if len(hdrs) > 2 else "",
     ]
+    option_image_rows = []
+    for letter in "ABCD":
+        image = getattr(question, f"option_{letter.lower()}_image", None) if question else None
+        option_image_rows.append(
+            {
+                "letter": letter,
+                "field": f"option_{letter.lower()}_image",
+                "url": image.url if image else "",
+            }
+        )
     return render(
         request,
         "panel/print_exam_question_form.html",
@@ -341,14 +453,22 @@ def panel_print_exam_question_edit(
             "question": question,
             "stem_clean": stem_clean,
             "table_headers": table_headers,
+            "option_image_rows": option_image_rows,
             "subjects": subjects,
             "topics": topics,
+            "subtopics_by_topic": subtopics_by_topic,
+            "selected_subtopic": (question.subtopic or "") if question else "",
             "exam": exam,
             "exam_choices": exam_choices,
             "selected_subject_id": selected_subject_id,
             "selected_topic_id": selected_topic_id,
             "gemini_ok": gemini_configured(),
             "max_questions": MAX_QUESTIONS,
+            "telegram_scan_image": bool(
+                question
+                and question.submission_source == Question.SUBMISSION_SOURCE_TELEGRAM
+                and question.image
+            ),
         },
     )
 
@@ -382,13 +502,18 @@ def panel_print_exam_question_add_to_exam(
     if exam.items.count() >= MAX_QUESTIONS:
         messages.error(request, f"«{exam.title}» en fazla {MAX_QUESTIONS} soru alır.")
         return redirect("panel_print_exam_question_edit", question_id=question.pk)
+    if not subject_is_included(exam, question.topic.subject.slug):
+        messages.error(request, "Bu ders denemede seçili değil; soru kitapçığa eklenmedi.")
+        return redirect("panel_print_exam_question_edit", question_id=question.pk)
     ids = list(
         PrintExamItem.objects.filter(exam=exam)
         .order_by("number")
         .values_list("question__public_id", flat=True)
     )
     ids.append(question.public_id)
-    replace_questions_preserving_key(exam, normalize_subject_order(ids))
+    replace_questions_preserving_key(
+        exam, normalize_subject_order(ids, subject_order_for_exam(exam))
+    )
     messages.success(request, f"Soru «{exam.title}» kitapçığına eklendi.")
     return redirect("panel_print_exam_question_edit", question_id=question.pk)
 
@@ -410,7 +535,53 @@ def panel_print_exam_question_print(
     return render(
         request,
         "panel/print_exam_question_print.html",
-        {"row": question_print_row(question, scenario_stem=scenario_stem)},
+        {
+            "row": question_print_row(question, scenario_stem=scenario_stem),
+            "question": question,
+        },
+    )
+
+
+def _draft_question_print_row() -> dict:
+    """Kaydedilmemiş yeni soru için boş kitapçık satırı."""
+    return {
+        "number": 1,
+        "display_number": 1,
+        "question": None,
+        "subject": "",
+        "subject_slug": "",
+        "topic": "",
+        "scenario_stem": "",
+        "stem_above": "",
+        "stem_below": "",
+        "options": [
+            {"letter": letter, "text": "", "image": None} for letter in OPTIONS
+        ],
+        "is_visual": False,
+        "option_layout": "stack",
+        "compact_options": False,
+        "table_mode": "none",
+        "figure_svg": "",
+        "has_image": False,
+        "has_image_2": False,
+        "has_any_image": False,
+        "image_box": None,
+        "image_2_box": None,
+        "map_uri": "",
+    }
+
+
+@login_required
+@staff_required
+@xframe_options_sameorigin
+def panel_print_exam_question_print_draft(request: HttpRequest) -> HttpResponse:
+    return render(
+        request,
+        "panel/print_exam_question_print.html",
+        {
+            "row": _draft_question_print_row(),
+            "question": None,
+        },
     )
 
 
@@ -459,6 +630,7 @@ def panel_print_exam_question_image(
     field = (request.POST.get("field") or "image").strip()
     allowed = {
         "image",
+        "image_2",
         "solution_image",
         "option_a_image",
         "option_b_image",
@@ -467,14 +639,47 @@ def panel_print_exam_question_image(
     }
     if field not in allowed:
         return JsonResponse({"ok": False, "error": "Görsel alanı geçersiz."}, status=400)
-    if request.POST.get("clear") == "1" or request.POST.get("action") == "delete":
+    action = (request.POST.get("action") or "").strip()
+    if request.POST.get("clear") == "1" or action == "delete":
         _clear_question_file(question, field)
+        if field in {"image", "image_2"}:
+            set_question_image_box(question, field, reset=True)
         return JsonResponse({"ok": True, "url": "", "deleted": True})
+    if action == "layout":
+        if field not in {"image", "image_2"}:
+            return JsonResponse({"ok": False, "error": "Bu alan taşınamaz."}, status=400)
+        box = set_question_image_box(
+            question,
+            field,
+            w_mm=request.POST.get("w_mm"),
+            x_mm=request.POST.get("x_mm"),
+            y_mm=request.POST.get("y_mm"),
+            reset=request.POST.get("reset") == "1",
+        )
+        return JsonResponse({"ok": True, "box": box})
+    if action == "side":
+        if field not in {"image", "image_2"}:
+            return JsonResponse({"ok": False, "error": "Bu alan taşınamaz."}, status=400)
+        side = set_question_image_side(question, request.POST.get("side") or "")
+        return JsonResponse({"ok": True, "side": side})
+    if action == "whiten":
+        stored = getattr(question, field)
+        if not stored or not stored.name:
+            return JsonResponse({"ok": False, "error": "Önce bir görsel ekleyin."}, status=400)
+        try:
+            whiten_field_file_300dpi(stored)
+        except Exception:
+            return JsonResponse({"ok": False, "error": "Zemin beyazlatılamadı."}, status=400)
+        question.save(update_fields=[field])
+        stored = getattr(question, field)
+        return JsonResponse({"ok": True, "url": stored.url if stored else ""})
     upload = request.FILES.get("image")
     err = _raster_image_error(upload)
     if err:
         return JsonResponse({"ok": False, "error": err}, status=400)
-    _replace_question_file(question, field, upload)
+    _replace_question_file(
+        question, field, upload, process_300dpi=(action != "restore")
+    )
     stored = getattr(question, field)
     return JsonResponse({"ok": True, "url": stored.url if stored else ""})
 

@@ -193,6 +193,18 @@ class Question(models.Model):
     image = models.ImageField(
         upload_to="questions/%Y/%m/", blank=True, null=True
     )
+    image_2 = models.ImageField(
+        upload_to="questions/%Y/%m/",
+        blank=True,
+        null=True,
+        verbose_name="2. soru görseli",
+    )
+    image_layout = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="Soru görseli yerleşimi",
+        help_text="Soru görsellerinin baskıdaki serbest konum ve genişlik ayarları (mm).",
+    )
     STEM_IMAGE_ABOVE = "above"
     STEM_IMAGE_BELOW = "below"
     STEM_IMAGE_POSITION_CHOICES = [
@@ -476,6 +488,7 @@ class Question(models.Model):
         image_names: list[tuple[str, object]] = []
         for field_name in (
             "image",
+            "image_2",
             "option_a_image",
             "option_b_image",
             "option_c_image",

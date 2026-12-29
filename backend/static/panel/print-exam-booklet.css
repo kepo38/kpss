@@ -118,7 +118,7 @@ body.is-embed .screen-check {
   flex-direction: column;
   height: var(--sheet-h);
   min-height: var(--sheet-h);
-  padding: calc(var(--bleed) + 9mm) calc(var(--bleed) + 9mm) calc(var(--bleed) + 8mm);
+  padding: calc(var(--bleed) + 9mm) calc(var(--bleed) + 9mm) calc(var(--bleed) + 14mm);
   overflow: hidden;
   page-break-after: always;
   break-after: page;
@@ -239,9 +239,12 @@ body.is-embed .screen-check {
   align-items: end;
   gap: 3mm;
   margin-top: 2.4mm;
+  padding-bottom: 0.6mm;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 8pt;
+  line-height: 1.35;
   color: var(--rule);
+  overflow: visible;
 }
 .q-sheet-code {
   color: var(--rule);
@@ -410,6 +413,24 @@ body.q-print-one .q-sol-body p {
   line-height: 1.36;
   color: #111;
 }
+.q-stem table.q-stem-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.2mm 0 1.6mm;
+  font-size: 12pt;
+  line-height: 1.32;
+}
+.q-stem-table th,
+.q-stem-table td {
+  border: 0.6pt solid #333;
+  padding: 1mm 1.4mm;
+  vertical-align: top;
+  text-align: left;
+}
+.q-stem-table th {
+  font-weight: 600;
+  background: #fff8d6;
+}
 .q-scenario {
   margin: 0 0 1.4mm;
   font-style: italic;
@@ -417,18 +438,71 @@ body.q-print-one .q-sol-body p {
   padding-left: 2mm;
   font-size: 13pt;
 }
-.q-figure, .q-image, .q-map {
+.q-figure, .q-image, .q-images, .q-map {
   max-width: 100%;
   margin: 1.4mm 0;
   display: block;
 }
+.q-images[hidden],
 .q-image[hidden],
 .q-sol-image[hidden],
 .q-stem[hidden] {
   display: none;
 }
+.q-images .q-image {
+  margin: 0;
+}
+.q-images.has-two {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2mm;
+}
+.q-images.has-two > .q-image:not(.has-w) {
+  flex: 0 1 calc(50% - 1mm);
+  min-width: 0;
+}
+.q-images + .q-stem-below,
 .q-image + .q-stem-below {
   margin-top: 1.4mm;
+}
+.q-side {
+  display: flex;
+  align-items: flex-start;
+  gap: 2.4mm;
+  margin: 1.4mm 0;
+}
+.q-side .q-stem {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+.q-side .q-images {
+  flex: 0 0 42%;
+  width: 42%;
+  max-width: 42%;
+  min-width: 0;
+  margin: 0;
+}
+.q-side .q-images.has-two {
+  flex-basis: 46%;
+  width: 46%;
+  max-width: 46%;
+}
+.q-side .q-image:not(.has-w) img,
+.q-sheet .q-side .q-image:not(.has-w) img,
+body.q-print-one .q-side .q-image:not(.has-w) img {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 62mm;
+}
+.q-side .q-images:has(.q-image.has-w) {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 56%;
 }
 .q-figure svg,
 .q-image img,
@@ -521,10 +595,11 @@ body.q-print-one .q-sol-body p {
 }
 .q-options.is-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 1.2mm 2mm;
+  max-width: 100%;
 }
 .q-options.is-row li {
   margin: 0;
@@ -616,7 +691,18 @@ body.q-print-one .q-sol-body p {
 .rich-red .katex,
 .rich-blue .katex { color: inherit; }
 
-.katex { font-size: 1.02em; }
+/* KaTeX varsayılanı 1.21em; soru yazısıyla aynı punto. Sonraki satırdaki kesir taşmasın. */
+.q-block .katex,
+.q-sol-body .katex { font-size: 1em; }
+.q-stem li:has(.mfrac),
+.q-stem p:has(.mfrac),
+.q-scenario li:has(.mfrac),
+.q-scenario p:has(.mfrac),
+.q-sol-body li:has(.mfrac),
+.q-sol-body p:has(.mfrac) {
+  padding-top: 0.42em;
+  padding-bottom: 0.48em;
+}
 .katex-display { margin: 1.5mm 0; overflow: hidden; }
 
 @media print {

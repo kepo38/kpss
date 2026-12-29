@@ -1098,7 +1098,9 @@ def _help_text() -> str:
         "• Hayır = çözüm yok, OCR bitince panele düşer.\n"
         "• Konu yazmazsanız ders/konu fotoğraftan otomatik algılanır.\n"
         "• İlkokul sorusu: alt yazıya yalnızca ilkokul yazın — "
-        "ders ve konu otomatik seçilir, soru ilkokul havuzuna düşer.\n"
+        "ders ve konu otomatik seçilir, metin ve şıklar havuza düşer. "
+        "Soru görseli gerekmezse Telegram’daki «Soru görselini sil» "
+        "veya paneldeki Görseli Sil ile kaldırın; metin ve şıklar kalır.\n"
         "• PC kapalıyken fotoğraf + çözüm yine kuyruğa girer; "
         "WATCH açılınca OCR bağlar.\n"
         "• Eve gelince TELEGRAM-WATCH.bat açık tutun (sürekli dinler).\n"
@@ -1311,6 +1313,10 @@ def _build_ingest_success_html(
         lines.append(
             f"<b>Soru ilkokul havuzuna alındı.</b>  <i>⏱ {duration}</i>"
         )
+        if question.image:
+            lines.append(
+                "Soru görseli bağlandı. Gerekmezse <b>Soru görselini sil</b>."
+            )
     else:
         lines.append(
             f"<b>Soru alındı — onay bekliyor.</b>  <i>⏱ {duration}</i>"
@@ -1385,6 +1391,10 @@ def _build_ingest_success_plain(
         lines.append(f"Soru hazırlandı.  ⏱ {duration}")
     elif topic.subject.content_bank == "ilkokul":
         lines.append(f"Soru ilkokul havuzuna alındı.  ⏱ {duration}")
+        if question.image:
+            lines.append(
+                "Soru görseli bağlandı. Gerekmezse Soru görselini sil."
+            )
     else:
         lines.append(f"Soru alındı — onay bekliyor.  ⏱ {duration}")
     lines.append(f"Konu: {topic.subject.name} · {topic.name}")
@@ -1443,6 +1453,9 @@ def _send_ingest_success(
     keyboard = (
         solution_prompt_keyboard(question) if include_solution_prompt else None
     )
+    from .print_exam.telegram_ingest import ilkokul_image_delete_keyboard
+
+    keyboard = ilkokul_image_delete_keyboard(question, keyboard)
     reply_html = _build_ingest_success_html(
         topic=topic,
         question=question,
@@ -1887,6 +1900,12 @@ def _handle_callback_query(callback: dict[str, Any]) -> HandleOutcome:
 
     # Önce spinner'ı kapat — silme/OCR bekletmesin.
     answer_callback_query(callback_id)
+    from .print_exam.telegram_ingest import handle_ilkokul_image_delete_callback
+
+    image_reply = handle_ilkokul_image_delete_callback(data)
+    if image_reply is not None:
+        send_message(int(chat_id), image_reply)
+        return "command"
     reply = try_handle_conversation_callback(
         data, int(user_id), chat_id=int(chat_id)
     )

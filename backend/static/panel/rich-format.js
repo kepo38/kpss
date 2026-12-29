@@ -580,28 +580,11 @@
     const trail = (selected.match(/[ \t]+$/) || [""])[0];
     const core = selected.slice(lead.length, selected.length - trail.length);
     const insert = core.length ? core : "metin";
-    let beforePad = "";
-    let afterPad = "";
-    const leftChar = value.slice(Math.max(0, start - 1), start);
-    const rightChar = value.slice(end, end + 1);
-    if (
-      !lead &&
-      leftChar &&
-      /[0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû'’]/.test(leftChar)
-    ) {
-      beforePad = " ";
-    }
-    if (
-      !trail &&
-      rightChar &&
-      /[0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû]/.test(rightChar)
-    ) {
-      afterPad = " ";
-    }
-    const wrapped = lead + beforePad + open + insert + close + afterPad + trail;
+    // Kelimenin bir parçası biçimlenince araya boşluk koyma: **kel**ime tek kelime kalır.
+    const wrapped = lead + open + insert + close + trail;
     el.value = value.slice(0, start) + wrapped + value.slice(end);
     el.focus();
-    const selStart = start + lead.length + beforePad.length;
+    const selStart = start + lead.length;
     if (selected.length) {
       el.setSelectionRange(
         selStart,

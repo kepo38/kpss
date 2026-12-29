@@ -31,7 +31,17 @@
 .pe-q-preview[hidden] {
   display: none;
 }
+.pe-q-media[data-field^="option_"] .pe-q-preview {
+  max-height: 120px;
+  max-width: 280px;
+}
 .pe-q-status:empty {
+  display: none;
+}
+.pe-q-telegram-scan {
+  margin: 0;
+}
+.pe-q-telegram-scan[hidden] {
   display: none;
 }
 .pe-q-del {
@@ -40,6 +50,13 @@
 }
 .pe-q-del:hover {
   background: rgba(220, 38, 38, 0.08);
+}
+.pe-q-undo {
+  color: #1d4ed8;
+  border-color: rgba(29, 78, 216, 0.45);
+}
+.pe-q-undo:hover {
+  background: rgba(37, 99, 235, 0.08);
 }
 .pe-table-headers {
   display: grid;

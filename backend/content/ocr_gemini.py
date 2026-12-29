@@ -133,6 +133,11 @@ Kurallar:
     - `soru_metni` içine yalnızca soru cümlesini yaz; tablo başlıklarını ve şık satırlarını `soru_metni`ne tekrarlama.
   • 4 şıklı (ilkokul) sorularda A–D doldur, E'yi boş string `""` bırak.
   • Başlıksız terim–açıklama eşleştirmelerinde de `"Terim : Açıklama"` veya `"Terim | Açıklama"` yazabilirsin.
+- Soru gövdesinde 2 sütunlu bilgi tablosu varsa (ör. sarı/kutulu «Besin içerikleri | Görevi») soru_metnine Markdown pipe tablo yaz; hücreleri düz paragraf gibi karıştırma:
+  | Besin içerikleri | Görevi |
+  | --- | --- |
+  | Proteinler | Yaraların onarılmasını sağlar. |
+  Şık satırlarını soru_metnine kopyalama (şıklar ayrı siklar alanında).
 - Romen rakamlı şıklar (I ve II, III ve V vb.) olduğu gibi ayrı ayrı yazılsın; şık harfi (A–E) ile Romen rakamı karıştırılmasın.
   Örnek: {"A": "I ve II", "B": "I ve IV", "C": "II ve III", "D": "III ve V", "E": "IV ve V"}
 - Watermark (ÖSYM vb.) metne dahil etme.
@@ -276,6 +281,23 @@ Kurallar:
 
 Çıktı yalnızca şu JSON (başka metin yok):
 {"dogru_cevap": "C", "detayli_cozum": "..."}
+"""
+
+_SUPPLEMENT_STEM_APPEND = """
+- Tesseract soru gövdesindeki 2 sütunlu tabloyu düz metin olarak bozmuş olabilir.
+- Görseldeki tabloyu soru_metni içinde Markdown pipe tablo olarak düzelt (şıkları soru_metnine yazma).
+
+Çıktı yalnızca şu JSON (başka metin yok):
+{"soru_metni": "...", "dogru_cevap": "C", "detayli_cozum": "..."}
+"""
+
+_SUPPLEMENT_STEM_OPTIONS_APPEND = """
+- Tesseract soru gövdesindeki tabloyu bozmuş ve şıkları okuyamamış olabilir.
+- soru_metni: tablo varsa Markdown pipe tablo ile yaz.
+- siklar: görselden A–D (varsa E) şıklarını oku.
+
+Çıktı yalnızca şu JSON (başka metin yok):
+{"soru_metni": "...", "dogru_cevap": "C", "detayli_cozum": "...", "siklar": {"A": "...", "B": "...", "C": "...", "D": "...", "E": ""}}
 """
 
 _SUPPLEMENT_OPTIONS_APPEND = """
@@ -1100,6 +1122,7 @@ class GeminiSupplementResult:
     ok: bool
     error: str = ""
     options: dict[str, str] | None = None
+    stem: str = ""
 
 
 def gemini_supplement_answer_solution(
@@ -1109,6 +1132,7 @@ def gemini_supplement_answer_solution(
     stem: str,
     options: dict[str, str],
     need_options: bool = False,
+    need_stem_repair: bool = False,
 ) -> GeminiSupplementResult:
     """Tesseract fallback sonrası — doğru şık + çözüm (+ gerekirse şıklar)."""
     if not gemini_configured():
@@ -1122,7 +1146,11 @@ def gemini_supplement_answer_solution(
         )
 
     base_prompt = _SUPPLEMENT_PROMPT
-    if need_options:
+    if need_stem_repair and need_options:
+        base_prompt = f"{_SUPPLEMENT_PROMPT.rstrip()}\n{_SUPPLEMENT_STEM_OPTIONS_APPEND}"
+    elif need_stem_repair:
+        base_prompt = f"{_SUPPLEMENT_PROMPT.rstrip()}\n{_SUPPLEMENT_STEM_APPEND}"
+    elif need_options:
         base_prompt = f"{_SUPPLEMENT_PROMPT.rstrip()}\n{_SUPPLEMENT_OPTIONS_APPEND}"
     prompt = (
         f"{base_prompt}\n\nTesseract OCR metni:\n"
@@ -1145,12 +1173,13 @@ def gemini_supplement_answer_solution(
                 raise RuntimeError("Gemini supplement JSON ayrıştırılamadı.")
             letter = _payload_answer(data)
             solution = _payload_solution(data)
+            extra_stem = (_payload_stem(data) or "").strip() if need_stem_repair else ""
             extra_opts = _payload_options(data) if need_options else None
             got_opts = bool(
                 extra_opts
                 and sum(1 for v in extra_opts.values() if (v or "").strip()) >= 3
             )
-            if not letter and not solution and not got_opts:
+            if not letter and not solution and not got_opts and not extra_stem:
                 raise RuntimeError("Gemini supplement boş döndü.")
             attempts.append({"model": model, "ok": True, "error": ""})
             return GeminiSupplementResult(
@@ -1160,6 +1189,7 @@ def gemini_supplement_answer_solution(
                 attempts=attempts,
                 ok=True,
                 options=extra_opts if got_opts else None,
+                stem=extra_stem,
             )
         except RuntimeError as exc:
             last_err = exc

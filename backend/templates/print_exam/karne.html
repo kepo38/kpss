@@ -59,7 +59,7 @@
             <span class="tag tag-{{ t.status|slugify }}">{{ t.name }} — {{ t.status }}</span>
           </div>
           <div class="hint" style="margin:4px 0 0;">
-            {{ t.subject }} · {{ t.correct }}/{{ t.total }} doğru · Net {{ t.net }}
+            {{ t.subject }}{% if t.unit and t.unit != t.name %} · {{ t.unit }}{% endif %} · {{ t.correct }}/{{ t.total }} doğru · Net {{ t.net }}
             {% if t.wrong_numbers %}
             · eksik: {% for n in t.wrong_numbers %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}
             {% endif %}

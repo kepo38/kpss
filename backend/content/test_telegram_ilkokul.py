@@ -4,6 +4,9 @@ from content.models import Question, Subject, Topic
 from content.panel_context import pending_telegram_questions_qs
 from content.print_exam.telegram_ingest import (
     classify_ilkokul_topic,
+    discard_ilkokul_telegram_question_image,
+    handle_ilkokul_image_delete_callback,
+    ilkokul_image_delete_keyboard,
     place_telegram_question_in_ilkokul,
     publish_ilkokul_telegram_question,
     split_ilkokul_caption,
@@ -51,6 +54,128 @@ class TelegramIlkokulPlaceTests(TestCase):
         self.assertIsNotNone(topic)
         self.assertEqual(topic.subject.content_bank, Subject.BANK_ILKOKUL)
         self.assertEqual(topic.subject.slug, "ilk-matematik")
+
+    def test_classify_keeps_ilkokul_subject_and_topic(self):
+        cases = (
+            (
+                "Komşu ülkelere giden tır, kuzey yönünde ilerleyip sınır kapısından geçti.",
+                {"A": "Bulgaristan", "B": "Suriye", "C": "Irak", "D": "İran"},
+                "ilk-sosyal",
+                "Evimiz Dünya",
+            ),
+            (
+                "Pusulası bozulan izci yönünü bulmak için ağaç gövdesindeki yosuna baktı. Yüzü hangi ana yöne dönüktür?",
+                {"A": "Kuzey", "B": "Güney", "C": "Doğu", "D": "Batı"},
+                "ilk-sosyal",
+                "Evimiz Dünya",
+            ),
+            (
+                "Dört öğrenci birer cümle yazdı. Kişisel görüş içeren cümle hangisidir?",
+                {"A": "Mert", "B": "Sude", "C": "Emir", "D": "Nisa"},
+                "ilk-turkce",
+                "",
+            ),
+            (
+                "Kesirlerle işlemlerde 1/2 + 1/4 kaçtır?",
+                {"A": "1/4", "B": "2/4", "C": "3/4", "D": "1"},
+                "ilk-matematik",
+                "Kesirler",
+            ),
+            (
+                "Aşağıdakilerin hangisinde eş anlamlı sözcükler bir arada kullanılmıştır?",
+                {"A": "Vatan yurt", "B": "Sınav imtihan", "C": "Ak kara", "D": "Yaş kuru"},
+                "ilk-turkce",
+                "Sözcükte ve Söz Öbeklerinde Anlam",
+            ),
+            (
+                "\"Çekmek\" sözcüğü hangisinde bir şeyi kendine doğru yaklaştırmak anlamında kullanılmıştır?",
+                {"A": "Kapıyı çekti", "B": "Acı çekti", "C": "Fotoğraf çekti", "D": "Kura çekti"},
+                "ilk-turkce",
+                "Sözcükte ve Söz Öbeklerinde Anlam",
+            ),
+            (
+                "Şişede 200 ml meyve suyu vardır. 3 litre kaç şişeyi doldurur?",
+                {"A": "10", "B": "15", "C": "20", "D": "25"},
+                "ilk-matematik",
+                "Ölçme",
+            ),
+            (
+                "Okul bahçesinde kütüphane kuzeydedir. Bayrak direğinin gölgesi kütüphaneye düşünce öğrenci sırtını kütüphaneye döner. Sol kolu hangi binayı gösterir?",
+                {"A": "Spor Salonu", "B": "Yemekhane", "C": "Kütüphane", "D": "Konferans"},
+                "ilk-sosyal",
+                "Evimiz Dünya",
+            ),
+            (
+                "Afişin ana düşüncesi hangisidir?",
+                {
+                    "A": "Geri dönüşüm kutuları pahalıdır.",
+                    "B": "Bireysel çabalar birleşince sonuç doğurur.",
+                    "C": "Şişeler camdan yapılmalıdır.",
+                    "D": "Piknik yasaktır.",
+                },
+                "ilk-turkce",
+                "Görsel Okuma ve Sözel Mantık",
+            ),
+            (
+                "Karttaki sayıyı 7'ye böl. Çıkan bölüm kadar ileri git, kalan kadar geri gel. Alp kaçıncı kareye ulaşır?",
+                {"A": "15", "B": "19", "C": "23", "D": "27"},
+                "ilk-matematik",
+                "Dört İşlem",
+            ),
+        )
+        for stem, options, subject, topic_name in cases:
+            topic = classify_ilkokul_topic(stem, options)
+            self.assertIsNotNone(topic, stem)
+            self.assertEqual(topic.subject.slug, subject, stem)
+            if topic_name:
+                self.assertEqual(topic.name, topic_name, stem)
+
+    def test_place_reads_text_from_visual_options(self):
+        from io import BytesIO
+        from unittest.mock import patch
+
+        from django.core.files.base import ContentFile
+        from PIL import Image
+
+        buf = BytesIO()
+        Image.new("RGB", (24, 16), "white").save(buf, format="PNG")
+        png = buf.getvalue()
+        question = Question.objects.create(
+            public_id="q_telegram_visual_opt",
+            topic=self.kpss_topic,
+            stem="Aşağıdaki şekillerden hangisi doğrudur?",
+            option_a="Görsel şık",
+            option_b="Görsel şık",
+            option_c="Görsel şık",
+            option_d="Görsel şık",
+            options_are_images=True,
+            correct_option="A",
+            is_published=False,
+            submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
+        )
+        for letter in "abcd":
+            getattr(question, f"option_{letter}_image").save(
+                f"opt_{letter}.png", ContentFile(png), save=False
+            )
+        question.save()
+        reads = {
+            "A": "1/2 kesir",
+            "B": "2/4 kesir",
+            "C": "3/4 kesir",
+            "D": "1 tam kesir",
+        }
+
+        def fake_extract(data):
+            fake_extract.n += 1
+            return reads["ABCD"[fake_extract.n - 1]]
+
+        fake_extract.n = 0
+        with patch("content.ocr.extract_text", side_effect=fake_extract):
+            placed = place_telegram_question_in_ilkokul(question)
+        placed.refresh_from_db()
+        self.assertEqual(placed.topic.subject.slug, "ilk-matematik")
+        self.assertTrue(placed.options_are_images)
+        self.assertTrue(placed.option_a_image)
 
     def test_place_moves_question_out_of_kpss_queue(self):
         question = Question.objects.create(
@@ -177,3 +302,88 @@ class TelegramIlkokulPlaceTests(TestCase):
         )
         self.assertIsNotNone(result)
         self.assertEqual(result.topic.subject.content_bank, Subject.BANK_KPSS)
+
+    def _tiny_png(self) -> bytes:
+        from io import BytesIO
+
+        from PIL import Image
+
+        buf = BytesIO()
+        Image.new("RGB", (48, 32), (30, 80, 160)).save(buf, format="PNG")
+        return buf.getvalue()
+
+    def test_ilkokul_telegram_question_image_can_be_deleted_keeping_text(self):
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        question = Question.objects.create(
+            public_id="q_telegram_img",
+            topic=self.kpss_topic,
+            stem="Grafikteki sayı kaçtır?",
+            option_a="1",
+            option_b="2",
+            option_c="3",
+            option_d="4",
+            option_e="5",
+            correct_option="B",
+            submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
+            image=SimpleUploadedFile(
+                "soru.png", self._tiny_png(), content_type="image/png"
+            ),
+        )
+        placed = place_telegram_question_in_ilkokul(question)
+        placed.refresh_from_db()
+        self.assertTrue(bool(placed.image))
+        keyboard = ilkokul_image_delete_keyboard(placed)
+        self.assertIsNotNone(keyboard)
+        self.assertIn(
+            "Soru görselini sil",
+            keyboard["inline_keyboard"][-1][0]["text"],
+        )
+
+        staff = get_user_model().objects.create_user(
+            "tggorsel", "tgimg@x.y", "tggorsel", is_staff=True, is_active=True
+        )
+        self.client.force_login(staff)
+        form = self.client.get(f"/panel/fiziki-deneme/soru/{placed.pk}/")
+        self.assertEqual(form.status_code, 200)
+        self.assertContains(form, "Bu soru görseli gerekmiyorsa")
+        self.assertContains(form, "Görseli Sil")
+
+        reply = handle_ilkokul_image_delete_callback(
+            f"ilk_img_del:{placed.public_id}"
+        )
+        self.assertEqual(
+            reply, "Soru görseli silindi. Metin ilkokul havuzunda duruyor."
+        )
+        placed.refresh_from_db()
+        self.assertFalse(bool(placed.image))
+        self.assertIn("Grafikteki", placed.stem)
+        self.assertEqual(placed.option_b, "2")
+        self.assertIsNone(ilkokul_image_delete_keyboard(placed))
+
+        gone = self.client.get(f"/panel/fiziki-deneme/soru/{placed.pk}/")
+        self.assertNotContains(gone, "Bu soru görseli gerekmiyorsa")
+
+    def test_kpss_question_image_is_not_discarded_as_ilkokul(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        question = Question.objects.create(
+            public_id="q_kpss_keep_img",
+            topic=self.kpss_topic,
+            stem="KPSS soru",
+            option_a="A",
+            option_b="B",
+            option_c="C",
+            option_d="D",
+            option_e="E",
+            image=SimpleUploadedFile(
+                "kpss.png", self._tiny_png(), content_type="image/png"
+            ),
+        )
+        self.assertFalse(discard_ilkokul_telegram_question_image(question))
+        question.refresh_from_db()
+        self.assertTrue(bool(question.image))
+        self.assertIsNone(
+            handle_ilkokul_image_delete_callback("sol_no:q_kpss_keep_img")
+        )

@@ -52,6 +52,11 @@ bool _hasGreenText(InlineSpan root) {
 }
 
 void main() {
+  test('normalizeMarkup keeps intra-word marks glued', () {
+    expect(FormattedText.normalizeMarkup('**kel**ime'), '**kel**ime');
+    expect(FormattedText.normalizeMarkup('ke__li__me'), 'ke__li__me');
+  });
+
   test('normalize html tags with attributes', () {
     expect(
       FormattedText.normalizeMarkup('<strong class="x">kalın</strong>'),

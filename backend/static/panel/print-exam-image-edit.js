@@ -74,6 +74,7 @@
       '<div class="pe-edit-formula"><input type="text" placeholder="1/2 veya x^2"><button type="button" data-act="formula-add">Ekle</button></div>' +
       "</div>" +
       '<div class="pe-edit-sub">' +
+      '<button type="button" data-act="whiten" title="Fotoğraf gölgesini ve gri kâğıt tonunu temizleyip beyaz zemine çevirir">Zemini beyazlat</button>' +
       '<button type="button" data-act="watermark">Filigran sil</button>' +
       '<button type="button" data-act="rotate">Döndür</button>' +
       '<button type="button" data-act="crop">Boşlukları kes</button>' +
@@ -187,11 +188,13 @@
         var img = new Image();
         img.onload = function () {
           base.setElement(img);
+          base.dirty = true;
           canvas.requestRenderAll();
           histLock = false;
         };
         img.src = prev.baseSrc;
       } else {
+        if (base) base.dirty = true;
         canvas.requestRenderAll();
         histLock = false;
       }
@@ -539,6 +542,7 @@
         target.imgEl.hidden = false;
         target.imgEl.src = URL.createObjectURL(blob);
       }
+      if (typeof target.onSaved === "function") target.onSaved({ ok: true });
       close();
       return;
     } else if (target.floatId) {
@@ -575,6 +579,7 @@
             'input[name="' + (target.imageField || "image") + '"]'
           );
           if (savedInput) savedInput.value = "";
+          if (typeof target.onSaved === "function") target.onSaved(data);
           if (target.hideKey && boot.hideUrl) {
             fetch(boot.hideUrl, {
               method: "POST",
@@ -614,6 +619,95 @@
       });
   }
 
+  function whitenCanvas(src) {
+    var w = src.width;
+    var h = src.height;
+    if (w < 8 || h < 8) return src;
+    var sw = Math.max(24, Math.min(180, Math.round(w / 6)));
+    var sh = Math.max(24, Math.min(180, Math.round(h / 6)));
+    var small = document.createElement("canvas");
+    small.width = sw;
+    small.height = sh;
+    var sctx = small.getContext("2d");
+    sctx.drawImage(src, 0, 0, sw, sh);
+    var simg = sctx.getImageData(0, 0, sw, sh);
+    var sd = simg.data;
+    // 2 geçişli 3x3 maks-filtre: ince yazıları silip yerel kâğıt aydınlığını izler.
+    for (var pass = 0; pass < 2; pass++) {
+      var copy = new Uint8ClampedArray(sd);
+      for (var y = 0; y < sh; y++) {
+        var y0 = Math.max(0, y - 1);
+        var y1 = Math.min(sh - 1, y + 1);
+        for (var x = 0; x < sw; x++) {
+          var x0 = Math.max(0, x - 1);
+          var x1 = Math.min(sw - 1, x + 1);
+          var mr = 0, mg = 0, mb = 0;
+          for (var ny = y0; ny <= y1; ny++) {
+            for (var nx = x0; nx <= x1; nx++) {
+              var k = (ny * sw + nx) * 4;
+              if (copy[k] > mr) mr = copy[k];
+              if (copy[k + 1] > mg) mg = copy[k + 1];
+              if (copy[k + 2] > mb) mb = copy[k + 2];
+            }
+          }
+          var o = (y * sw + x) * 4;
+          sd[o] = mr;
+          sd[o + 1] = mg;
+          sd[o + 2] = mb;
+        }
+      }
+    }
+    sctx.putImageData(simg, 0, 0);
+
+    var blurC = document.createElement("canvas");
+    blurC.width = sw;
+    blurC.height = sh;
+    var bctx = blurC.getContext("2d");
+    bctx.filter = "blur(5px)";
+    bctx.drawImage(small, 0, 0);
+
+    var bgC = document.createElement("canvas");
+    bgC.width = w;
+    bgC.height = h;
+    var bgCtx = bgC.getContext("2d");
+    bgCtx.drawImage(blurC, 0, 0, w, h);
+    var bg = bgCtx.getImageData(0, 0, w, h).data;
+
+    var out = document.createElement("canvas");
+    out.width = w;
+    out.height = h;
+    var octx = out.getContext("2d");
+    octx.drawImage(src, 0, 0);
+    var oimg = octx.getImageData(0, 0, w, h);
+    var d = oimg.data;
+    var scale = 255 / (238 - 18);
+    for (var i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 10) continue;
+      for (var ch = 0; ch < 3; ch++) {
+        var bval = bg[i + ch] < 45 ? 45 : bg[i + ch];
+        var ratio = (d[i + ch] / bval) * 255;
+        var v = (ratio - 18) * scale;
+        d[i + ch] = v <= 0 ? 0 : v >= 255 ? 255 : v;
+      }
+    }
+    octx.putImageData(oimg, 0, 0);
+    return out;
+  }
+
+  function whitenBackground() {
+    if (!base) return;
+    var el = base.getElement();
+    var c = document.createElement("canvas");
+    c.width = base.width;
+    c.height = base.height;
+    c.getContext("2d").drawImage(el, 0, 0);
+    var cleaned = whitenCanvas(c);
+    base.setElement(cleaned);
+    base.dirty = true;
+    canvas.requestRenderAll();
+    pushHistory();
+  }
+
   function watermark() {
     if (!base) return;
     var el = base.getElement();
@@ -638,6 +732,7 @@
     }
     ctx.putImageData(img, 0, 0);
     base.setElement(c);
+    base.dirty = true;
     canvas.requestRenderAll();
     pushHistory();
   }
@@ -772,6 +867,7 @@
     if (!act) return;
     var name = act.getAttribute("data-act");
     if (name === "undo") undo();
+    if (name === "whiten") whitenBackground();
     if (name === "watermark") watermark();
     if (name === "rotate") rotate90();
     if (name === "crop") cropWhitespace();
@@ -876,7 +972,7 @@
   function hideStored() {
     var keys = boot.hiddenImages || [];
     keys.forEach(function (key) {
-      if (/:(stem|opt-[A-D])$/.test(key)) return;
+      if (/:(stem2?|opt-[A-D])$/.test(key)) return;
       document.querySelectorAll('[data-edit-key="' + key + '"]').forEach(function (img) {
         img.style.visibility = "hidden";
       });
@@ -906,5 +1002,5 @@
 
   ensureUi();
   hideStored();
-  window.PeImageEdit = { open: openTarget };
+  window.PeImageEdit = { open: openTarget, whitenCanvas: whitenCanvas };
 })();

@@ -319,11 +319,36 @@
 
   function repairInlineGluedBold(text) {
     var src = String(text || "").replace(/(→)\s*\*\*\s*/g, "$1 **");
-    return src.replace(
-      /(?<=[a-zçğıöşüâîû])[ \t]*\*\*[ \t]+([^*\n]+?)\*\*/gi,
-      function (_, inner) {
-        return " **" + String(inner || "").trim() + "**";
+    var out = "";
+    var i = 0;
+    var open = false;
+    var gluedLetter = /[a-zçğıöşüâîû]/i;
+    while (i < src.length) {
+      if (src.charAt(i) === "*" && src.charAt(i + 1) === "*") {
+        var prev = out.charAt(out.length - 1);
+        var next = src.charAt(i + 2);
+        if (!open && prev && gluedLetter.test(prev) && (next === " " || next === "\t")) {
+          out += " **";
+          i += 2;
+          while (src.charAt(i) === " " || src.charAt(i) === "\t") i += 1;
+          open = true;
+          continue;
+        }
+        open = !open;
+        out += "**";
+        i += 2;
+        continue;
       }
+      out += src.charAt(i);
+      i += 1;
+    }
+    return out;
+  }
+
+  function rejoinInitialAbbreviations(text) {
+    return String(text || "").replace(
+      /\b([A-ZÇĞİÖŞÜÂÎÛ])\.[ \t]*\n[ \t]*([A-ZÇĞİÖŞÜÂÎÛ])\./g,
+      "$1.$2."
     );
   }
 
@@ -459,7 +484,9 @@
    * "GösterimKitabın" / "sayfaİlk" / "$…$3. Gün" / "göre;$120" da.
    */
   function restoreCollapsedBreaks(text) {
-    var src = mergeSplitInlineDollarMath(String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n"));
+    var src = rejoinInitialAbbreviations(
+      mergeSplitInlineDollarMath(String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n"))
+    );
     if (!src) return src;
     var holders = [];
     src = src.replace(
@@ -546,6 +573,7 @@
     });
     src = repairInlineGluedBold(src);
     src = splitGluedSecenekHeaders(src);
+    src = rejoinInitialAbbreviations(src);
     return src.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
   }
 
@@ -1140,7 +1168,7 @@
     src = src.replace(/(?<!\S)\*\*[ \t]+([^*\n]+?)[ \t]+\*\*/g, function (full, inner) {
       return peel("**", "**", full, inner);
     });
-    src = src.replace(/__[ \t]+([^_\n]+?)[ \t]+__/g, function (full, inner) {
+    src = src.replace(/(?<!\S)__[ \t]+([^_\n]+?)[ \t]+__/g, function (full, inner) {
       return peel("__", "__", full, inner);
     });
     src = src.replace(/(?<!\*)\*[ \t]+([^*\n]+?)[ \t]+\*(?!\*)/g, function (full, inner) {
@@ -1149,15 +1177,23 @@
     src = src.replace(/(?<!\S)\*\*([^*\n]+?)[ \t]+\*\*/g, function (full, inner) {
       return peel("**", "**", full, inner);
     });
-    src = src.replace(/__([^_\n]+?)[ \t]+__/g, function (full, inner) {
+    src = src.replace(/(?<!\S)__([^_\n]+?)[ \t]+__/g, function (full, inner) {
       return peel("__", "__", full, inner);
     });
+    src = src.replace(
+      /(^|[^0-9A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû'’])__[ \t]+([^_\n]+?)__/g,
+      function (_, lead, inner) {
+        var body = String(inner || "");
+        var trail = /[ \t]$/.test(body) ? " " : "";
+        return lead + "__" + body.trim() + "__" + trail;
+      }
+    );
     return src;
   }
 
   /**
-   * Harf/`**` bitişikse (`kelime**kalın**devam`) araya boşluk koy.
-   * Math placeholder'ları koru.
+   * `).**4` / `:**1` gibi harf dışı bitişik işaretten sonra boşluk koy.
+   * Kelime içi `**kel**ime` ve `kel**ime**` tek kelime kalır.
    */
   function ensureMarkdownExteriorSpaces(text) {
     var src = String(text || "");
@@ -1166,23 +1202,35 @@
       holders.push(m);
       return "§§M" + (holders.length - 1) + "§§";
     });
-    // Açılış: harf/rakam/apostrof + ** veya __ (*** / ___ değil)
+    var letter = "0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû'’";
     src = src.replace(
-      /([0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû'’])(\*\*)(?!\*)(?=[0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû'’])/g,
-      "$1 $2"
+      /([0-9A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû'’])(\*\*)(?!\*)(?=\d)/g,
+      "$1$2 "
     );
     src = src.replace(
-      /([0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû'’])(__)(?!_)(?=[0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû'’])/g,
-      "$1 $2"
+      /([0-9A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû'’])(__)(?!_)(?=\d)/g,
+      "$1$2 "
     );
-    // Kapanış: ** veya __ + harf/rakam
-    src = src.replace(
-      /(?<=[^\s*])(\*\*)(?!\*)([0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû])/g,
-      "$1 $2"
+    function spaceClosing(mark, pattern) {
+      src = src.replace(pattern, function (full, marker, next, offset, whole) {
+        var rest = whole.slice(offset + marker.length);
+        var closeAt = rest.indexOf(mark);
+        var nl = rest.indexOf("\n");
+        var opensSpan =
+          !/^\d$/.test(next) &&
+          closeAt !== -1 &&
+          (nl === -1 || closeAt < nl);
+        if (opensSpan) return full;
+        return marker + " " + next;
+      });
+    }
+    spaceClosing(
+      "**",
+      new RegExp("(?<=[^\\s*" + letter + "])(\\*\\*)(?!\\*)([" + letter + "])", "g")
     );
-    src = src.replace(
-      /(?<=[^\s_])(__)(?!_)([0-9A-Za-zÀ-ÖØ-öø-ÿÇĞİÖŞÜÂÎÛçğıöşüâîû])/g,
-      "$1 $2"
+    spaceClosing(
+      "__",
+      new RegExp("(?<=[^\\s_" + letter + "])(__)(?!_)([" + letter + "])", "g")
     );
     src = src.replace(/§§M(\d+)§§/g, function (_, idx) {
       return holders[Number(idx)] || "";
@@ -1265,7 +1313,9 @@
       .replace(/＿/g, "_");
     src = stripPasteFragmentMarkers(src);
     src = demoteBlockUnderlineMarkup(src);
+    src = src.replace(/(\))(__|\*\*)(?=[^\s*_])/g, "$1 $2");
     src = tightenMarkdownMarkers(src);
+    src = src.replace(/(\))(__|\*\*)(?=[^\s*_])/g, "$1 $2");
     src = ensureMarkdownExteriorSpaces(src);
     src = repairSplitBoldLines(src);
     // Bozuk satır kırığından kalan yalnız ** / __ satırlarını temizle.
@@ -1672,6 +1722,45 @@
   }
 
   /** Çözüm / ders metni — satır ve madde yapısını korur. */
+  /** Markdown pipe tablo (OCR soru gövdesi). */
+  function splitPipeRow(line) {
+    var t = String(line || "").trim();
+    if (!/^\|/.test(t)) return null;
+    var inner = t.replace(/^\|/, "").replace(/\|\s*$/, "");
+    return inner.split("|").map(function (c) {
+      return c.trim();
+    });
+  }
+
+  function pipeRowIsSeparator(cells) {
+    if (!cells || !cells.length) return false;
+    return cells.every(function (c) {
+      return /^:?-{1,}:?$/.test(String(c).replace(/\s/g, ""));
+    });
+  }
+
+  function renderPipeTableBlock(blockLines) {
+    var rows = [];
+    blockLines.forEach(function (ln) {
+      var cells = splitPipeRow(ln);
+      if (!cells || !cells.length) return;
+      if (pipeRowIsSeparator(cells)) return;
+      rows.push(cells);
+    });
+    if (!rows.length) return "";
+    var html = ['<table class="q-stem-table"><tbody>'];
+    rows.forEach(function (cells, ri) {
+      var tag = ri === 0 ? "th" : "td";
+      html.push("<tr>");
+      cells.forEach(function (cell) {
+        html.push("<" + tag + ">" + richInline(cell) + "</" + tag + ">");
+      });
+      html.push("</tr>");
+    });
+    html.push("</tbody></table>");
+    return html.join("");
+  }
+
   function documentHtml(text, options) {
     options = options || {};
     var examMode = !!options.examMode;
@@ -1716,12 +1805,28 @@
       }
     }
 
-    lines.forEach(function (line) {
+    for (var li = 0; li < lines.length; li++) {
+      var line = lines[li];
       var trimmed = line.trim();
       if (!trimmed) {
         closeNested();
         closeList();
-        return;
+        continue;
+      }
+
+      if (examMode && /^\|/.test(trimmed)) {
+        closeNested();
+        closeList();
+        var block = [];
+        while (li < lines.length) {
+          var rowTrim = lines[li].trim();
+          if (!rowTrim || !/^\|/.test(rowTrim)) break;
+          block.push(lines[li]);
+          li++;
+        }
+        li -= 1;
+        html.push(renderPipeTableBlock(block));
+        continue;
       }
 
       if (/^\$\$[\s\S]+\$\$$/.test(trimmed)) {
@@ -1732,18 +1837,18 @@
             renderMathChunk(trimmed.slice(2, -2), true) +
             "</div>"
         );
-        return;
+        continue;
       }
 
       if (/^(---|\*\*\*|___)$/.test(trimmed)) {
         closeNested();
         closeList();
         html.push('<hr class="preview-rule">');
-        return;
+        continue;
       }
 
       if (/^[-•*◦○–—]+$/.test(trimmed)) {
-        return;
+        continue;
       }
 
       if (examMode) {
@@ -1755,7 +1860,7 @@
           }
           closeNested();
           html.push("<li>" + richInline(trimmed) + "</li>");
-          return;
+          continue;
         }
       }
 
@@ -1772,7 +1877,7 @@
         }
         if (!deep) closeNested();
         html.push("<li>" + richInline(bullet[2]) + "</li>");
-        return;
+        continue;
       }
 
       closeNested();
@@ -1788,7 +1893,7 @@
             '<p class="preview-heading">' + richInline(heading[1]) + "</p>"
           );
         }
-        return;
+        continue;
       }
       var sectionAsk = /^\*\*(?:Neden|Niçin|Peki|Sonuç|Not|Uyarı|Açıklama)\b/i.test(
         trimmed
@@ -1803,11 +1908,11 @@
         trimmed.indexOf("**", 2) === trimmed.length - 2
       ) {
         html.push('<p class="preview-heading">' + richInline(trimmed) + "</p>");
-        return;
+        continue;
       }
 
       html.push("<p>" + richInline(trimmed) + "</p>");
-    });
+    }
     closeNested();
     closeList();
     return html.join("");

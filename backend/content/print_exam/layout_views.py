@@ -16,6 +16,7 @@ from .layout import (
     reorder_question,
     set_image_box,
     set_image_position,
+    set_image_side,
     set_image_text,
     set_nudge,
 )
@@ -56,12 +57,16 @@ def panel_print_exam_question_layout(request: HttpRequest, exam_id: int) -> Json
                 exam,
                 kind,
                 public_id,
+                field=str(data.get("field") or "image"),
                 w_mm=data.get("w_mm"),
                 x_mm=data.get("x_mm"),
                 y_mm=data.get("y_mm"),
                 reset=bool(data.get("reset")),
             )
             return JsonResponse({"ok": True, "box": box, "reload": False})
+        if action == "image_side":
+            side = set_image_side(exam, public_id, str(data.get("side") or ""))
+            return JsonResponse({"ok": True, "side": side, "reload": False})
         if action == "image_pos":
             pos = set_image_position(exam, public_id, str(data.get("position") or ""))
             return JsonResponse({"ok": True, "position": pos, "reload": False})
@@ -111,7 +116,7 @@ def panel_print_exam_question_layout(request: HttpRequest, exam_id: int) -> Json
                     "a_ids": booklet_public_ids(exam, "A"),
                 }
             )
-        if action in {"swap", "move"}:
+        if action in {"swap", "move", "place"}:
             delta = 0
             if action == "move":
                 try:
@@ -124,6 +129,7 @@ def panel_print_exam_question_layout(request: HttpRequest, exam_id: int) -> Json
                 public_id,
                 target_id=str(data.get("target_id") or "").strip(),
                 delta=delta,
+                place=str(data.get("place") or "") if action == "place" else "",
             )
             return JsonResponse(
                 {

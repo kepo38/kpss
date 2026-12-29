@@ -7,11 +7,15 @@ import uuid
 
 from content.models import Question, Subject, Topic
 
-from .bank import ensure_ilkokul_curriculum
+from .bank import (
+    classify_ilkokul_subtopic,
+    ensure_ilkokul_curriculum,
+)
 from .difficulty import classify_ilkokul_difficulty
-from .pdf_ingest import _fold, infer_ders, match_ilkokul_topic
+from .ilkokul_classify import classify_ilkokul_question
 
 _TAG = re.compile(r"^#?ilkokul$", re.IGNORECASE)
+CALLBACK_DELETE_IMAGE_PREFIX = "ilk_img_del:"
 
 
 def _is_ilkokul_token(token: str) -> bool:
@@ -68,19 +72,50 @@ def is_ilkokul_question(question: Question | None) -> bool:
     return bool(subject and subject.content_bank == Subject.BANK_ILKOKUL)
 
 
-def _topic_score(blob: str, topic: Topic) -> int:
-    name = _fold(topic.name)
-    score = 0
-    if len(name) >= 4 and name in blob:
-        score += 14
-    for part in re.split(r"[\s\-_/]+", topic.name or ""):
-        token = _fold(part)
-        if len(token) >= 4 and token in blob:
-            score += 4
-    slug = _fold((topic.slug or "").replace("ilk-", "").replace("-", ""))
-    if len(slug) >= 4 and slug in blob:
-        score += 3
-    return score
+def _is_visual_option_text(text: str) -> bool:
+    folded = (
+        (text or "")
+        .casefold()
+        .replace("ı", "i")
+        .translate(str.maketrans("çğıöşü", "cgiosu"))
+    )
+    return folded.strip() == "gorsel sik"
+
+
+def _option_image_text(field) -> str:
+    if field is None or not getattr(field, "name", ""):
+        return ""
+    try:
+        field.open("rb")
+        data = field.read()
+    except Exception:
+        return ""
+    finally:
+        try:
+            field.close()
+        except Exception:
+            pass
+    if not data:
+        return ""
+    try:
+        from content.ocr import extract_text
+
+        return (extract_text(data) or "").strip()
+    except Exception:
+        return ""
+
+
+def classify_options_from_question(question: Question) -> dict[str, str]:
+    """Metin şıkkı yoksa görsel şıkkın üzerindeki yazıyı okur."""
+    options: dict[str, str] = {}
+    for letter in "ABCD":
+        key = letter.lower()
+        text = (getattr(question, f"option_{key}") or "").strip()
+        if text and not _is_visual_option_text(text):
+            options[letter] = text
+            continue
+        options[letter] = _option_image_text(getattr(question, f"option_{key}_image", None))
+    return options
 
 
 def classify_ilkokul_topic(
@@ -88,57 +123,33 @@ def classify_ilkokul_topic(
     options: dict[str, str] | None = None,
     raw_text: str = "",
 ) -> Topic | None:
-    """Ders ve alt konuyu yalnızca ilkokul müfredatından seçer."""
-    ensure_ilkokul_curriculum()
-    parts = [stem or "", raw_text or ""]
-    parts.extend(str(v) for v in (options or {}).values() if v)
-    blob_text = "\n".join(parts)
-    blob = _fold(blob_text)
-    ders = infer_ders(blob_text)
-    topics = list(
-        Topic.objects.filter(
-            is_active=True,
-            subject__is_active=True,
-            subject__content_bank=Subject.BANK_ILKOKUL,
-        ).select_related("subject")
-    )
-    if not topics:
-        return default_ilkokul_topic()
-    ranked: list[tuple[Topic, int]] = []
-    for topic in topics:
-        if ders and _fold(topic.subject.name) != _fold(ders):
-            continue
-        score = _topic_score(blob, topic)
-        if ders:
-            score += 8
-        if score > 0:
-            ranked.append((topic, score))
-    if ranked:
-        ranked.sort(key=lambda item: item[1], reverse=True)
-        return ranked[0][0]
-    return match_ilkokul_topic(ders, "", default_ilkokul_topic(), stem=stem or "")
+    """Ders ve konuyu yalnızca ilkokul müfredatından seçer."""
+    topic = classify_ilkokul_question(stem, options, raw_text)
+    if topic is not None:
+        return topic
+    return default_ilkokul_topic()
 
 
 def place_telegram_question_in_ilkokul(
     question: Question, caption: str = ""
 ) -> Question:
     """OCR kaydını ilkokul havuzuna taşır: ders, konu, seviye, A–D, ilk_ kimlik."""
-    options = {
-        "A": question.option_a or "",
-        "B": question.option_b or "",
-        "C": question.option_c or "",
-        "D": question.option_d or "",
-    }
+    options = classify_options_from_question(question)
     question.difficulty = classify_ilkokul_difficulty(
         question.stem or "", options, caption
     )
-    topic = classify_ilkokul_topic(question.stem or "", options)
+    topic = classify_ilkokul_topic(
+        question.stem or "", options, question.stem_below or ""
+    )
     if topic is None:
         topic = default_ilkokul_topic()
     if topic is not None:
         question.topic = topic
         if not (question.subtopic or "").strip():
-            question.subtopic = topic.name
+            blob_text = "\n".join([question.stem or "", *options.values()])
+            question.subtopic = (
+                classify_ilkokul_subtopic(topic.slug, blob_text) or topic.name
+            )[:160]
     question.option_e = ""
     if (question.correct_option or "").upper() == "E":
         question.correct_option = ""
@@ -155,6 +166,19 @@ def place_telegram_question_in_ilkokul(
             question.stem = updated_stem
     question.is_published = False
     question.stem_image_position = Question.STEM_IMAGE_ABOVE
+    from .print_dpi import ensure_field_file_300dpi
+
+    extra_img_fields: list[str] = []
+    for img_field in (
+        "image",
+        "solution_image",
+        "option_a_image",
+        "option_b_image",
+        "option_c_image",
+        "option_d_image",
+    ):
+        if ensure_field_file_300dpi(getattr(question, img_field, None)):
+            extra_img_fields.append(img_field)
     question.save(
         update_fields=[
             "topic",
@@ -168,9 +192,77 @@ def place_telegram_question_in_ilkokul(
             "difficulty",
             "stem_image_position",
             "updated_at",
+            *extra_img_fields,
         ]
     )
     return question
+
+
+def discard_ilkokul_telegram_question_image(question: Question | None) -> bool:
+    """İlkokul soru görselini diskten siler. Görsel yoksa False döner."""
+    if question is None or not is_ilkokul_question(question) or not question.image:
+        return False
+    try:
+        question.image.delete(save=False)
+    except Exception:  # noqa: BLE001 — dosya yoksa alanı yine temizle
+        pass
+    question.image = None
+    question.save(update_fields=["image", "updated_at"])
+    from .layout import set_question_image_box
+
+    set_question_image_box(question, "image", reset=True)
+    return True
+
+
+def ilkokul_image_delete_keyboard(
+    question: Question | None,
+    base: dict | None = None,
+) -> dict | None:
+    """İlkokul Telegram görseli varsa silme düğmesini klavyeye ekler."""
+    rows: list[list[dict[str, str]]] = []
+    if isinstance(base, dict):
+        raw_rows = base.get("inline_keyboard") or []
+        if isinstance(raw_rows, list):
+            rows = [list(row) for row in raw_rows if isinstance(row, list)]
+    if (
+        question is not None
+        and question.image
+        and is_ilkokul_question(question)
+        and (question.public_id or "").strip()
+    ):
+        rows.append(
+            [
+                {
+                    "text": "Soru görselini sil",
+                    "callback_data": (
+                        f"{CALLBACK_DELETE_IMAGE_PREFIX}{question.public_id}"
+                    ),
+                }
+            ]
+        )
+    if not rows:
+        return None
+    return {"inline_keyboard": rows}
+
+
+def handle_ilkokul_image_delete_callback(callback_data: str) -> str | None:
+    """Telegram «Soru görselini sil» — ilkokul soru görselini kaldırır."""
+    data = (callback_data or "").strip()
+    if not data.startswith(CALLBACK_DELETE_IMAGE_PREFIX):
+        return None
+    public_id = data[len(CALLBACK_DELETE_IMAGE_PREFIX) :].strip()
+    if not public_id:
+        return "Soru görseli silinemedi."
+    question = (
+        Question.objects.select_related("topic__subject")
+        .filter(public_id=public_id)
+        .first()
+    )
+    if question is None or not is_ilkokul_question(question):
+        return "Bu soru ilkokul havuzunda yok."
+    if discard_ilkokul_telegram_question_image(question):
+        return "Soru görseli silindi. Metin ilkokul havuzunda duruyor."
+    return "Bu soruda silinecek soru görseli yok."
 
 
 def publish_ilkokul_telegram_question(question: Question | None) -> None:

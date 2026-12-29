@@ -21,6 +21,11 @@ urlpatterns = [
         name="panel_print_exam_question_new",
     ),
     path(
+        "fiziki-deneme/soru/yeni/baski/",
+        question_views.panel_print_exam_question_print_draft,
+        name="panel_print_exam_question_print_draft",
+    ),
+    path(
         "fiziki-deneme/soru/<int:question_id>/",
         question_views.panel_print_exam_question_edit,
         name="panel_print_exam_question_edit",

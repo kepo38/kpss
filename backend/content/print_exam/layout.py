@@ -7,10 +7,12 @@ from content.models import PrintExam, PrintExamItem
 NUDGE_MIN_MM = -8.0
 NUDGE_MAX_MM = 12.0
 NUDGE_STEP_MM = 1.0
-IMG_W_MIN_MM = 12.0
-IMG_W_MAX_MM = 95.0
-IMG_OFFSET_MIN_MM = -45.0
-IMG_OFFSET_MAX_MM = 45.0
+IMG_W_MIN_MM = 10.0
+IMG_W_MAX_MM = 100.0
+IMG_OFFSET_MIN_MM = -90.0
+IMG_OFFSET_MAX_MM = 90.0
+VALID_STEM_IMAGE_FIELDS = {"image", "image_2"}
+IMAGE_SIDES = {"left", "center", "right"}
 
 
 def _kind(kind: str) -> str:
@@ -123,6 +125,7 @@ def reorder_question(
     *,
     target_id: str = "",
     delta: int = 0,
+    place: str = "",
 ) -> list[str]:
     from .assemble import booklet_public_ids, replace_questions_preserving_key
 
@@ -138,8 +141,18 @@ def reorder_question(
     if target_id:
         if target_id not in group:
             raise ValueError("Sorular yalnızca aynı ders içinde yer değiştirir.")
-        dst = group.index(target_id)
-        group[src], group[dst] = group[dst], group[src]
+        if target_id == public_id:
+            return ids
+        where = str(place or "").strip().lower()
+        if where in {"before", "after"}:
+            group.pop(src)
+            dst = group.index(target_id)
+            if where == "after":
+                dst += 1
+            group.insert(dst, public_id)
+        else:
+            dst = group.index(target_id)
+            group[src], group[dst] = group[dst], group[src]
     elif delta:
         dst = src + (1 if delta > 0 else -1)
         if dst < 0 or dst >= len(group):
@@ -239,31 +252,88 @@ def image_box_map(exam: PrintExam, kind: str = "A") -> dict[str, dict[str, float
     return out
 
 
-def set_image_box(
-    exam: PrintExam,
-    kind: str,
-    public_id: str,
+def normalize_image_field(field: str | None) -> str:
+    name = (field or "image").strip()
+    return "image_2" if name == "image_2" else "image"
+
+
+def image_box_key(public_id: str, field: str | None = "image") -> str:
+    pid = str(public_id or "").strip()
+    if normalize_image_field(field) == "image_2":
+        return f"{pid}::image_2"
+    return pid
+
+
+def normalize_image_side(raw) -> str:
+    side = str(raw or "").strip().lower()
+    return side if side in IMAGE_SIDES else "center"
+
+
+def question_image_side(question) -> str:
+    raw = getattr(question, "image_layout", None)
+    if not isinstance(raw, dict):
+        return "center"
+    return normalize_image_side(raw.get("side"))
+
+
+def set_question_image_side(question, side: str) -> str:
+    stored = (
+        dict(question.image_layout)
+        if isinstance(getattr(question, "image_layout", None), dict)
+        else {}
+    )
+    value = normalize_image_side(side)
+    if value == "center":
+        stored.pop("side", None)
+    else:
+        stored["side"] = value
+    question.image_layout = stored
+    question.save(update_fields=["image_layout"])
+    return value
+
+
+def set_image_side(exam: PrintExam, public_id: str, side: str) -> str:
+    item = (
+        PrintExamItem.objects.filter(exam=exam, question__public_id=public_id)
+        .select_related("question")
+        .first()
+    )
+    if item is None:
+        raise ValueError("Soru bu kitapçıkta yok.")
+    return set_question_image_side(item.question, side)
+
+
+def question_image_box(question, field: str = "image") -> dict[str, float] | None:
+    raw = getattr(question, "image_layout", None)
+    if not isinstance(raw, dict):
+        return None
+    entry = raw.get(normalize_image_field(field))
+    if not isinstance(entry, dict):
+        return None
+    box = clamp_image_box(entry)
+    return box if (box["w_mm"] or box["x_mm"] or box["y_mm"]) else None
+
+
+def set_question_image_box(
+    question,
+    field: str = "image",
     *,
     w_mm=None,
     x_mm=None,
     y_mm=None,
     reset: bool = False,
 ) -> dict[str, float] | None:
-    kind = _kind(kind)
-    if not PrintExamItem.objects.filter(exam=exam, question__public_id=public_id).exists():
-        raise ValueError("Soru bu kitapçıkta yok.")
-    layout = _store(exam)
-    boxes = layout.get("image_box")
-    if not isinstance(boxes, dict):
-        boxes = {}
-    bucket = boxes.get(kind)
-    if not isinstance(bucket, dict):
-        bucket = {}
+    key = normalize_image_field(field)
+    stored = (
+        dict(question.image_layout)
+        if isinstance(getattr(question, "image_layout", None), dict)
+        else {}
+    )
     if reset:
-        bucket.pop(public_id, None)
+        stored.pop(key, None)
         result = None
     else:
-        prev = clamp_image_box(bucket.get(public_id))
+        prev = clamp_image_box(stored.get(key))
         merged = clamp_image_box(
             {
                 "w_mm": prev["w_mm"] if w_mm is None else w_mm,
@@ -272,10 +342,55 @@ def set_image_box(
             }
         )
         if merged["w_mm"] or merged["x_mm"] or merged["y_mm"]:
-            bucket[public_id] = merged
+            stored[key] = merged
             result = merged
         else:
-            bucket.pop(public_id, None)
+            stored.pop(key, None)
+            result = None
+    question.image_layout = stored
+    question.save(update_fields=["image_layout"])
+    return result
+
+
+def set_image_box(
+    exam: PrintExam,
+    kind: str,
+    public_id: str,
+    *,
+    field: str = "image",
+    w_mm=None,
+    x_mm=None,
+    y_mm=None,
+    reset: bool = False,
+) -> dict[str, float] | None:
+    kind = _kind(kind)
+    if not PrintExamItem.objects.filter(exam=exam, question__public_id=public_id).exists():
+        raise ValueError("Soru bu kitapçıkta yok.")
+    key = image_box_key(public_id, field)
+    layout = _store(exam)
+    boxes = layout.get("image_box")
+    if not isinstance(boxes, dict):
+        boxes = {}
+    bucket = boxes.get(kind)
+    if not isinstance(bucket, dict):
+        bucket = {}
+    if reset:
+        bucket.pop(key, None)
+        result = None
+    else:
+        prev = clamp_image_box(bucket.get(key))
+        merged = clamp_image_box(
+            {
+                "w_mm": prev["w_mm"] if w_mm is None else w_mm,
+                "x_mm": prev["x_mm"] if x_mm is None else x_mm,
+                "y_mm": prev["y_mm"] if y_mm is None else y_mm,
+            }
+        )
+        if merged["w_mm"] or merged["x_mm"] or merged["y_mm"]:
+            bucket[key] = merged
+            result = merged
+        else:
+            bucket.pop(key, None)
             result = None
     boxes[kind] = bucket
     layout["image_box"] = boxes

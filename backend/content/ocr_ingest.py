@@ -560,6 +560,7 @@ def _apply_gemini_supplement_after_fallback(
         "got_answer": False,
         "got_solution": False,
         "got_options": False,
+        "got_stem": False,
     }
     if not gemini_configured():
         return False, "", meta
@@ -568,7 +569,10 @@ def _apply_gemini_supplement_after_fallback(
     need_options = _count_weak_options(getattr(ocr, "options", None) or {}) >= 3 or (
         _count_corrupt_options(getattr(ocr, "options", None) or {}) >= 1
     )
-    if not need_answer and not need_solution and not need_options:
+    from content.stem_table_repair import prefer_stem_after_fallback, stem_needs_table_repair
+
+    need_stem_repair = stem_needs_table_repair(getattr(ocr, "stem", "") or "")
+    if not need_answer and not need_solution and not need_options and not need_stem_repair:
         return False, "", meta
 
     from .ocr_gemini import gemini_supplement_answer_solution
@@ -580,6 +584,7 @@ def _apply_gemini_supplement_after_fallback(
         stem=(getattr(ocr, "stem", "") or "").strip(),
         options=getattr(ocr, "options", None) or {},
         need_options=need_options,
+        need_stem_repair=need_stem_repair,
     )
     meta["attempts"] = supplement.attempts
     meta["model"] = supplement.model
@@ -615,12 +620,24 @@ def _apply_gemini_supplement_after_fallback(
             ocr.options = merged_opts
             meta["got_options"] = True
 
+    extra_stem = (supplement.stem or "").strip()
+    if extra_stem or need_stem_repair:
+        merged_stem = prefer_stem_after_fallback(
+            getattr(ocr, "stem", "") or "", extra_stem
+        )
+        if merged_stem and merged_stem != (getattr(ocr, "stem", "") or "").strip():
+            ocr.stem = merged_stem
+            meta["got_stem"] = True
+
     applied = bool(
-        meta["got_answer"] or meta["got_solution"] or meta["got_options"]
+        meta["got_answer"]
+        or meta["got_solution"]
+        or meta["got_options"]
+        or meta["got_stem"]
     )
     meta["ok"] = applied
     if not applied:
-        meta["error"] = "Gemini tamamlama şık/cevap/çözüm döndürmedi"
+        meta["error"] = "Gemini tamamlama şık/cevap/çözüm/soru gövdesi döndürmedi"
         return False, str(meta["error"]), meta
     return True, "", meta
 
@@ -743,6 +760,14 @@ def _run_ocr(
             ocr = ocr_question_image(image)
             pipeline = "fallback_success" if ocr.ok else "fallback_failed"
             if ocr.ok:
+                from content.stem_table_repair import prefer_stem_after_fallback
+
+                if gemini_result and (gemini_result.stem or "").strip():
+                    merged_stem = prefer_stem_after_fallback(
+                        ocr.stem, gemini_result.stem
+                    )
+                    if merged_stem != (ocr.stem or "").strip():
+                        ocr.stem = merged_stem
                 # Primary kota/429 veya surec ici cooldown ise supplement
                 # ayni kotayi yakar — atla.
                 if is_gemini_quota_error(gemini_error) or gemini_quota_cooldown_active():

@@ -64,6 +64,10 @@
   opacity: 0.7;
 }
 
+.pe-q-add-exam > .pe-q-print-preview:first-child {
+  margin-top: 0;
+}
+
 .pe-q-print-preview {
   margin-top: 12px;
   padding: 12px;

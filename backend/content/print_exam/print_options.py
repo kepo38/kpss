@@ -33,10 +33,16 @@ def resolved_print_options(exam) -> dict[str, Any]:
             out[key] = default
     if "make_ab_booklets" not in stored and out.get("booklet_kind") == "B":
         out["make_ab_booklets"] = True
+    from .assemble import included_subjects_for_exam, normalize_subject_slugs
+
+    out["subject_order"] = normalize_subject_slugs(stored.get("subject_order"))
+    out["included_subjects"] = included_subjects_for_exam(exam)
     return out
 
 
 def print_options_from_post(post) -> dict[str, Any]:
+    from .assemble import normalize_subject_slugs
+
     kind = (post.get("booklet_kind") or "A").strip().upper()
     return {
         "include_front_cover": post.get("include_front_cover") == "1",
@@ -48,4 +54,5 @@ def print_options_from_post(post) -> dict[str, Any]:
         "booklet_kind": "A",
         "make_ab_booklets": post.get("make_ab_booklets") == "1" or kind == "B",
         "auto_pack": post.get("auto_pack") == "1",
+        "subject_order": normalize_subject_slugs(post.get("subject_order")),
     }

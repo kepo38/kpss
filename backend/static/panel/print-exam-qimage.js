@@ -1,24 +1,76 @@
 (function () {
+  function sideOf(raw) {
+    return raw === "left" || raw === "right" ? raw : "center";
+  }
+
+  function unwrapSide(main) {
+    if (!main) return;
+    var wrap = main.querySelector(":scope > .q-side");
+    if (!wrap) return;
+    while (wrap.firstChild) main.insertBefore(wrap.firstChild, wrap);
+    wrap.remove();
+  }
+
+  function visibleStem(el) {
+    if (!el || el.hidden) return false;
+    return !!((el.getAttribute("data-raw") || el.textContent || "").trim());
+  }
+
+  function applyImageSide(main, side) {
+    if (!main) return "center";
+    unwrapSide(main);
+    side = sideOf(side);
+    main.setAttribute("data-image-side", side);
+    var images = main.querySelector(".q-images");
+    var above = main.querySelector(".q-stem-above");
+    var below = main.querySelector(".q-stem-below");
+    if (side === "center" || !images || images.hidden) return side;
+    var beside = visibleStem(above) ? above : visibleStem(below) ? below : null;
+    if (!beside) return side;
+    var wrap = document.createElement("div");
+    wrap.className = "q-side is-" + side;
+    var anchor = beside.compareDocumentPosition(images) & Node.DOCUMENT_POSITION_FOLLOWING ? beside : images;
+    main.insertBefore(wrap, anchor);
+    if (side === "left") {
+      wrap.appendChild(images);
+      wrap.appendChild(beside);
+    } else {
+      wrap.appendChild(beside);
+      wrap.appendChild(images);
+    }
+    return side;
+  }
+
+  window.PeImageSide = { apply: applyImageSide, unwrap: unwrapSide };
+
   var SHEET_W = 216;
   var SHEET_H = 303;
-  var MIN_W_MM = 12;
-  var MAX_W_MM = 95;
-  var MIN_OFF_MM = -45;
-  var MAX_OFF_MM = 45;
+  var MIN_W_MM = 10;
+  var MAX_W_MM = 100;
+  var MIN_OFF_MM = -90;
+  var MAX_OFF_MM = 90;
 
-  var bootEl = document.getElementById("pe-float-bootstrap");
-  if (!bootEl) return;
+  var floatBootEl = document.getElementById("pe-float-bootstrap");
+  var singleBootEl = document.getElementById("pe-qprint-bootstrap");
+  var mode = floatBootEl ? "booklet" : singleBootEl ? "single" : "";
+  if (!mode) return;
+  document.querySelectorAll(".q-main[data-image-side]").forEach(function (main) {
+    applyImageSide(main, main.getAttribute("data-image-side"));
+  });
+
   var boot = {};
   try {
-    boot = JSON.parse(bootEl.textContent || "{}");
+    boot = JSON.parse((floatBootEl || singleBootEl).textContent || "{}");
   } catch (err) {
     return;
   }
   var layoutUrl = boot.layoutUrl || "";
   var qImgTpl = boot.questionImageUrlTpl || "";
+  var singleImgUrl = boot.questionImageUrl || "";
   var kind = boot.kind || "A";
   var csrf = boot.csrf || "";
-  if (!layoutUrl) return;
+  if (mode === "booklet" && !layoutUrl) return;
+  if (mode === "single" && !singleImgUrl) return;
 
   var selected = null;
   var drag = null;
@@ -36,12 +88,26 @@
     return String(tpl || "").replace("/0/", "/" + id + "/");
   }
 
-  function mmPerPx(sheet) {
-    var r = sheet.getBoundingClientRect();
-    return {
-      x: SHEET_W / Math.max(r.width, 1),
-      y: SHEET_H / Math.max(r.height, 1),
-    };
+  function fieldOf(qimg) {
+    var f = (qimg && qimg.getAttribute("data-image-field")) || "";
+    if (!f && qimg) {
+      var img = qimg.querySelector("img");
+      f = (img && img.getAttribute("data-image-field")) || "";
+    }
+    return f === "image_2" ? "image_2" : "image";
+  }
+
+  function mmPerPx(container) {
+    if (mode === "booklet" && container) {
+      var r = container.getBoundingClientRect();
+      return {
+        x: SHEET_W / Math.max(r.width, 1),
+        y: SHEET_H / Math.max(r.height, 1),
+      };
+    }
+    // CSS px -> mm (1in = 96px = 25.4mm)
+    var factor = 25.4 / 96;
+    return { x: factor, y: factor };
   }
 
   function readBox(qimg) {
@@ -120,12 +186,12 @@
   }
 
   function placeBar(qimg) {
-    var sheet = qimg.closest(".sheet");
     var frame = qimg.querySelector(".q-image-frame");
-    if (!sheet || !frame) return;
-    var sr = sheet.getBoundingClientRect();
+    if (!frame) return;
     var fr = frame.getBoundingClientRect();
-    qimg.classList.toggle("is-bar-below", fr.top - sr.top < 36);
+    var sheet = qimg.closest(".sheet");
+    var topDist = sheet ? fr.top - sheet.getBoundingClientRect().top : fr.top;
+    qimg.classList.toggle("is-bar-below", topDist < 36);
   }
 
   function ensureChrome(qimg) {
@@ -140,13 +206,26 @@
 
     var bar = document.createElement("div");
     bar.className = "pe-qimg-bar";
-    [
-      ["text", "Üst/Alt Metin"],
-      ["toggle-pos", isAboveStem(qimg) ? "Alta al" : "Üste al"],
-      ["edit", "Düzenle"],
-      ["reset", "Sıfırla"],
-      ["delete", "Sil"],
-    ].forEach(function (pair) {
+    var actions =
+      mode === "booklet"
+        ? [
+            ["text", "Üst/Alt Metin"],
+            ["toggle-pos", isAboveStem(qimg) ? "Alta al" : "Üste al"],
+            ["side-left", "Sola"],
+            ["side-center", "Ortaya"],
+            ["side-right", "Sağa"],
+            ["edit", "Düzenle"],
+            ["reset", "Sıfırla"],
+            ["delete", "Sil"],
+          ]
+        : [
+            ["side-left", "Sola"],
+            ["side-center", "Ortaya"],
+            ["side-right", "Sağa"],
+            ["reset", "Konumu Sıfırla"],
+            ["delete", "Sil"],
+          ];
+    actions.forEach(function (pair) {
       var btn = document.createElement("button");
       btn.type = "button";
       btn.setAttribute("data-act", pair[0]);
@@ -202,14 +281,40 @@
   }
 
   function saveBox(qimg, reset) {
+    var field = fieldOf(qimg);
+    var box = readBox(qimg);
+    if (mode === "single") {
+      pending = pending.then(function () {
+        var fd = new FormData();
+        fd.append("field", field);
+        fd.append("action", "layout");
+        fd.append("w_mm", String(box.w));
+        fd.append("x_mm", String(box.x));
+        fd.append("y_mm", String(box.y));
+        if (reset) fd.append("reset", "1");
+        return fetch(singleImgUrl, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-CSRFToken": csrf },
+          body: fd,
+        })
+          .then(function (res) {
+            return res.json();
+          })
+          .catch(function () {
+            return { ok: false };
+          });
+      });
+      return pending;
+    }
     var block = qimg.closest(".q-block[data-public-id]");
     if (!block) return Promise.resolve();
     var pid = block.getAttribute("data-public-id");
-    var box = readBox(qimg);
     return postLayout({
       action: "image_box",
       booklet_kind: kind,
       public_id: pid,
+      field: field,
       w_mm: box.w,
       x_mm: box.x,
       y_mm: box.y,
@@ -237,6 +342,8 @@
       setStemSlot(slots.below, "");
     }
     updatePosLabel(qimg);
+    var main = qimg.closest(".q-main");
+    if (main) applyImageSide(main, main.getAttribute("data-image-side"));
     placeBar(qimg);
     postLayout({
       action: "image_pos",
@@ -318,8 +425,44 @@
       setStemSlot(slots.above, data.stem || "");
       setStemSlot(slots.below, data.stem_below || "");
       updatePosLabel(qimg);
+      var main = qimg.closest(".q-main");
+      if (main) applyImageSide(main, main.getAttribute("data-image-side"));
       placeBar(qimg);
       closeTextModal();
+      window.dispatchEvent(new Event("beforeprint"));
+    });
+  }
+
+  function setSide(qimg, side) {
+    var main = qimg.closest(".q-main");
+    if (!main) return;
+    side = applyImageSide(main, side);
+    placeBar(qimg);
+    if (mode === "single") {
+      var fd = new FormData();
+      fd.append("field", fieldOf(qimg));
+      fd.append("action", "side");
+      fd.append("side", side);
+      fetch(singleImgUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "X-CSRFToken": csrf },
+        body: fd,
+      }).catch(function () {});
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "pe-qimg-side", side: side }, window.location.origin);
+      }
+      window.dispatchEvent(new Event("beforeprint"));
+      return;
+    }
+    var block = qimg.closest(".q-block[data-public-id]");
+    if (!block) return;
+    postLayout({
+      action: "image_side",
+      booklet_kind: kind,
+      public_id: block.getAttribute("data-public-id"),
+      side: side,
+    }).then(function () {
       window.dispatchEvent(new Event("beforeprint"));
     });
   }
@@ -334,7 +477,7 @@
     var img = qimg.querySelector("img");
     if (!img || !window.PeImageEdit) return;
     var qid = img.getAttribute("data-question-id") || "";
-    var field = img.getAttribute("data-image-field") || "image";
+    var field = fieldOf(qimg);
     window.PeImageEdit.open({
       src: img.src,
       imgEl: img,
@@ -343,17 +486,35 @@
     });
   }
 
+  function refreshImagesWrap(wrap) {
+    if (!wrap) return;
+    var visible = Array.prototype.filter.call(
+      wrap.querySelectorAll(".q-image"),
+      function (el) {
+        return !el.hidden;
+      }
+    );
+    wrap.classList.toggle("has-two", visible.length >= 2);
+    if (visible.length === 0) wrap.hidden = true;
+  }
+
   function deleteImage(qimg) {
     var img = qimg.querySelector("img");
     if (!img) return;
-    var qid = img.getAttribute("data-question-id") || "";
-    var field = img.getAttribute("data-image-field") || "image";
-    if (!qid || !qImgTpl) return;
+    var field = fieldOf(qimg);
+    var url = "";
+    if (mode === "single") {
+      url = singleImgUrl;
+    } else {
+      var qid = img.getAttribute("data-question-id") || "";
+      url = qid && qImgTpl ? urlFor(qImgTpl, qid) : "";
+    }
+    if (!url) return;
     if (!window.confirm("Bu soru görseli sorudan tamamen silinsin mi?")) return;
     var fd = new FormData();
     fd.append("field", field);
     fd.append("clear", "1");
-    fetch(urlFor(qImgTpl, qid), {
+    fetch(url, {
       method: "POST",
       credentials: "same-origin",
       headers: { "X-CSRFToken": csrf },
@@ -369,15 +530,23 @@
         }
         var block = qimg.closest(".q-block[data-public-id]");
         var pid = block ? block.getAttribute("data-public-id") : "";
+        var wrap = qimg.closest(".q-images");
         if (selected === qimg) selected = null;
         qimg.remove();
-        if (pid) {
+        refreshImagesWrap(wrap);
+        if (mode === "booklet" && pid) {
           postLayout({
             action: "image_box",
             booklet_kind: kind,
             public_id: pid,
+            field: field,
             reset: true,
           });
+        } else if (mode === "single" && window.parent && window.parent !== window) {
+          window.parent.postMessage(
+            { type: "pe-qimg-deleted", field: field },
+            window.location.origin
+          );
         }
         window.dispatchEvent(new Event("beforeprint"));
       })
@@ -390,13 +559,16 @@
 
   document.addEventListener("pointerdown", function (ev) {
     var barBtn = ev.target.closest(".pe-qimg-bar button");
-    var qimg = ev.target.closest(".q-sheet .q-image");
+    var qimg = ev.target.closest(".q-sheet .q-image, body.q-print-one .q-image");
     if (barBtn && qimg) {
       ev.preventDefault();
       ev.stopPropagation();
       var act = barBtn.getAttribute("data-act");
       if (act === "text") openTextModal(qimg);
       else if (act === "toggle-pos") togglePosition(qimg);
+      else if (act === "side-left") setSide(qimg, "left");
+      else if (act === "side-center") setSide(qimg, "center");
+      else if (act === "side-right") setSide(qimg, "right");
       else if (act === "edit") openEditor(qimg);
       else if (act === "reset") resetBox(qimg);
       else if (act === "delete") deleteImage(qimg);
@@ -408,7 +580,7 @@
     }
     var frame = qimg.querySelector(".q-image-frame");
     var sheet = qimg.closest(".sheet");
-    if (!frame || !sheet) return;
+    if (!frame || (mode === "booklet" && !sheet)) return;
     var handle = ev.target.closest(".pe-qimg-h");
     if (!handle && !ev.target.closest(".q-image-frame")) {
       clearSelect();

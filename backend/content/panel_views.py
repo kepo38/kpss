@@ -474,7 +474,10 @@ def panel_home(request: HttpRequest) -> HttpResponse:
         hour=0, minute=0, second=0, microsecond=0
     )
     hold_ids = telegram_solution_hold_question_ids()
-    today_qs = Question.objects.filter(created_at__gte=today_start)
+    today_qs = Question.objects.filter(
+        created_at__gte=today_start,
+        topic__subject__content_bank=Subject.BANK_KPSS,
+    )
     if hold_ids:
         today_qs = today_qs.exclude(pk__in=hold_ids)
     today_questions = list(

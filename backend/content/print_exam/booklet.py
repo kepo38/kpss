@@ -15,7 +15,7 @@ from content.models import PrintExam, PrintExamItem, Question, Subject
 from content.svg_sanitize import sanitize_figure_svg
 
 from .constants import OPTIONS, TOKEN_LENGTH
-from .omr_form import optical_form_svg, subject_sort_key
+from .omr_form import optical_form_svg
 
 
 def new_print_exam_token() -> str:
@@ -155,7 +155,7 @@ def _stem_parts(q: Question) -> tuple[str, str]:
     bot = (getattr(q, "stem_below", "") or "").strip()
     if bot:
         return top, bot
-    if q.image and q.stem_image_position == "above":
+    if (q.image or getattr(q, "image_2", None)) and q.stem_image_position == "above":
         return "", top
     return top, ""
 
@@ -193,7 +193,11 @@ def question_print_row(
             visual=bool(q.options_are_images),
         )
     )
+    from .layout import question_image_box, question_image_side
+
     stem_above, stem_below = _stem_parts(q)
+    has_img = bool(q.image)
+    has_img_2 = bool(getattr(q, "image_2", None))
     return {
         "number": display_number,
         "display_number": display_number,
@@ -210,7 +214,12 @@ def question_print_row(
         "compact_options": layout == "row",
         "table_mode": q.option_table,
         "figure_svg": figure,
-        "has_image": bool(q.image),
+        "has_image": has_img,
+        "has_image_2": has_img_2,
+        "has_any_image": has_img or has_img_2,
+        "image_box": question_image_box(q, "image"),
+        "image_2_box": question_image_box(q, "image_2"),
+        "image_side": question_image_side(q),
         "map_uri": map_uri,
     }
 
@@ -218,7 +227,7 @@ def question_print_row(
 def booklet_questions(exam: PrintExam, kind: str = "A") -> list[dict]:
     from .assemble import ordered_items_for_booklet
 
-    from .layout import image_box_map, nudge_map
+    from .layout import image_box_key, image_box_map, nudge_map
 
     items = ordered_items_for_booklet(exam, kind)
     nudges = nudge_map(exam, kind)
@@ -246,7 +255,8 @@ def booklet_questions(exam: PrintExam, kind: str = "A") -> list[dict]:
         row["number"] = print_no
         row["item_number"] = item.number
         row["nudge_mm"] = nudges.get(q.public_id, 0)
-        row["image_box"] = img_boxes.get(q.public_id)
+        row["image_box"] = img_boxes.get(image_box_key(q.public_id, "image")) or row["image_box"]
+        row["image_2_box"] = img_boxes.get(image_box_key(q.public_id, "image_2")) or row["image_2_box"]
         rows.append(row)
     return rows
 
@@ -254,22 +264,20 @@ def booklet_questions(exam: PrintExam, kind: str = "A") -> list[dict]:
 def subject_groups_for_exam(
     exam: PrintExam, kind: str = "A"
 ) -> list[tuple[str, list[int]]]:
-    """Ders sütunları — 4. sınıf sırası (Türkçe, Mat, Fen, Sosyal, Din, İng)."""
+    """Ders sütunları — kitapçıktaki deneme ders sırası."""
     from .assemble import ordered_items_for_booklet
 
     buckets: dict[str, dict] = {}
+    appearance: list[str] = []
     for print_no, item in enumerate(ordered_items_for_booklet(exam, kind), start=1):
         subj = item.question.topic.subject
         row = buckets.get(subj.slug)
         if row is None:
             row = {"name": subj.name, "slug": subj.slug, "numbers": []}
             buckets[subj.slug] = row
+            appearance.append(subj.slug)
         row["numbers"].append(print_no)
-    ordered = sorted(
-        buckets.values(),
-        key=lambda r: subject_sort_key(r["slug"], r["name"]),
-    )
-    return [(r["name"], r["numbers"]) for r in ordered]
+    return [(buckets[slug]["name"], buckets[slug]["numbers"]) for slug in appearance]
 
 
 def optical_svg_for(

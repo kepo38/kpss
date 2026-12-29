@@ -1,4 +1,4 @@
-"""İlkokul soru seviyesi ve deneme dağılımı: %30 kolay, %50 orta, %20 zor."""
+"""İlkokul soru seviyesi ve deneme dağılımı: her derste %30 kolay, %50 orta, %20 zor."""
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ def _level_of(question: Question) -> str:
     return level if level in LEVELS else MEDIUM
 
 
-def mix_report(questions: list[Question]) -> dict:
+def _subject_mix(questions: list[Question], subject_name: str) -> dict:
     total = len(questions)
     targets = target_counts(total)
     counts = {level: 0 for level in LEVELS}
@@ -127,22 +127,67 @@ def mix_report(questions: list[Question]) -> dict:
             names.append(f"{question.public_id} ({stem})")
         want = ", ".join(LEVEL_LABEL[item] for item in missing) or "diğer seviye"
         suggestions.append(
-            f"{LEVEL_LABEL[level]} fazla ({extra}). Şu soruları {want} yapın veya değiştirin: "
-            + "; ".join(names)
+            f"{subject_name}: {LEVEL_LABEL[level]} fazla ({extra}). "
+            f"Şu soruları {want} yapın veya değiştirin: " + "; ".join(names)
         )
+    return {
+        "ok": ok,
+        "name": subject_name,
+        "total": total,
+        "counts": counts,
+        "targets": targets,
+        "suggestions": suggestions,
+    }
+
+
+def mix_report(questions: list[Question]) -> dict:
+    """Her dersin kendi soru sayısına göre kolay/orta/zor dağılımı."""
+    grouped: dict[str, list[Question]] = {}
+    names: dict[str, str] = {}
+    order: list[str] = []
+    for question in questions:
+        subject = question.topic.subject
+        slug = subject.slug
+        if slug not in grouped:
+            grouped[slug] = []
+            names[slug] = subject.name
+            order.append(slug)
+        grouped[slug].append(question)
+    subjects = [_subject_mix(grouped[slug], names[slug]) for slug in order]
+    total = len(questions)
+    counts = {level: 0 for level in LEVELS}
+    targets = {level: 0 for level in LEVELS}
+    suggestions: list[str] = []
+    for row in subjects:
+        for level in LEVELS:
+            counts[level] += row["counts"][level]
+            targets[level] += row["targets"][level]
+        suggestions.extend(row["suggestions"])
+    ok = all(row["ok"] for row in subjects)
     message = ""
     if total and not ok:
+        bits = []
+        for row in subjects:
+            if row["ok"]:
+                continue
+            want = row["targets"]
+            have = row["counts"]
+            bits.append(
+                f"{row['name']} ({row['total']} soru): "
+                f"{want[EASY]} kolay, {want[MEDIUM]} orta, {want[HARD]} zor olmalı; "
+                f"şu an {have[EASY]} kolay, {have[MEDIUM]} orta, {have[HARD]} zor."
+            )
         message = (
-            f"Deneme kaydedilmedi. {total} soru için dağılım %30 kolay, %50 orta, %20 zor olmalı: "
-            f"{targets[EASY]} kolay, {targets[MEDIUM]} orta, {targets[HARD]} zor. "
-            f"Şu an {counts[EASY]} kolay, {counts[MEDIUM]} orta, {counts[HARD]} zor. "
-            + " ".join(suggestions)
+            "Deneme kaydedilmedi. Her derste dağılım %30 kolay, %50 orta, %20 zor olmalı. "
+            + " ".join(bits)
+            + (" " + " ".join(suggestions) if suggestions else "")
         )
     return {
         "ok": ok,
         "total": total,
         "counts": counts,
         "targets": targets,
+        "subjects": subjects,
         "message": message,
         "suggestions": suggestions,
     }
@@ -151,7 +196,9 @@ def mix_report(questions: list[Question]) -> dict:
 def questions_for_ids(public_ids: list[str]) -> list[Question]:
     by_id = {
         question.public_id: question
-        for question in Question.objects.filter(public_id__in=public_ids)
+        for question in Question.objects.filter(public_id__in=public_ids).select_related(
+            "topic__subject"
+        )
     }
     return [by_id[pid] for pid in public_ids if pid in by_id]
 
@@ -164,7 +211,7 @@ def mix_report_for_exam(exam) -> dict:
     questions = [
         item.question
         for item in PrintExamItem.objects.filter(exam=exam)
-        .select_related("question")
+        .select_related("question", "question__topic", "question__topic__subject")
         .order_by("number")
     ]
     return mix_report(questions)
@@ -172,10 +219,15 @@ def mix_report_for_exam(exam) -> dict:
 
 def mix_summary(report: dict) -> str:
     if not report["total"]:
-        return "Soru eklenince dağılım %30 kolay, %50 orta, %20 zor olmalı."
-    targets = report["targets"]
-    counts = report["counts"]
-    return (
-        f"Hedef: {targets[EASY]} kolay, {targets[MEDIUM]} orta, {targets[HARD]} zor. "
-        f"Seçili: {counts[EASY]} kolay, {counts[MEDIUM]} orta, {counts[HARD]} zor."
+        return "Her derste dağılım, o dersin soru sayısına göre %30 kolay, %50 orta, %20 zor olmalı."
+    parts = []
+    for row in report.get("subjects") or []:
+        targets = row["targets"]
+        counts = row["counts"]
+        parts.append(
+            f"{row['name']}: hedef {targets[EASY]} kolay, {targets[MEDIUM]} orta, {targets[HARD]} zor; "
+            f"seçili {counts[EASY]} kolay, {counts[MEDIUM]} orta, {counts[HARD]} zor."
+        )
+    return " ".join(parts) if parts else (
+        "Her derste dağılım, o dersin soru sayısına göre %30 kolay, %50 orta, %20 zor olmalı."
     )

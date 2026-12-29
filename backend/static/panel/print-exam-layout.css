@@ -12,6 +12,40 @@
 .q-block.is-drop {
   outline: 1px dashed #c2185b;
 }
+.q-block.is-drop-before {
+  box-shadow: inset 0 3px 0 #c2185b;
+}
+.q-block.is-drop-after {
+  box-shadow: inset 0 -3px 0 #c2185b;
+}
+.q-block.is-place-target {
+  outline: 1px solid #c2185b;
+  outline-offset: 1px;
+}
+.pe-q-place {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  z-index: 7;
+  display: none;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.q-block.is-place-target .pe-q-place {
+  display: flex;
+}
+.pe-q-place button {
+  pointer-events: auto;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 7px;
+  background: #c2185b;
+  color: #fff;
+  font: 11px/1.2 Arial, Helvetica, sans-serif;
+  cursor: pointer;
+}
 .pe-q-tools {
   position: absolute;
   top: -18px;
@@ -22,6 +56,10 @@
   padding: 2px;
   border-radius: 6px;
   background: rgba(26, 39, 68, 0.92);
+}
+.pe-q-tools.is-inside {
+  top: 2px;
+  right: 2px;
 }
 .q-block.is-picked .pe-q-tools {
   display: flex;
@@ -37,10 +75,13 @@
 }
 @media print {
   .q-block.is-picked,
-  .q-block.is-drop {
+  .q-block.is-drop,
+  .q-block.is-place-target {
     outline: none;
+    box-shadow: none;
   }
-  .pe-q-tools {
+  .pe-q-tools,
+  .pe-q-place {
     display: none !important;
   }
 }

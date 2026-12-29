@@ -15,7 +15,11 @@ from content.ocr_gemini import (
     is_gemini_quota_error,
 )
 
-from .bank import ILKOKUL_CURRICULUM, ensure_ilkokul_curriculum
+from .bank import (
+    ILKOKUL_CURRICULUM,
+    classify_ilkokul_subtopic,
+    ensure_ilkokul_curriculum,
+)
 from .booklet import replace_exam_questions
 from .difficulty import classify_ilkokul_difficulty
 from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
@@ -37,8 +41,47 @@ JSON:
 Ders adları yalnızca: Türkçe, Matematik, Fen Bilimleri, Sosyal Bilgiler, Din Kültürü, İngilizce.
 """
 
-# Uzun ipuçları önce — kısa «mat» yanlış derse düşmesin.
+# Fen önce — «yer alan» içindeki «alan» Matematik'e düşmesin; «alan» ipucu kaldırıldı.
 _DERS_HINTS = (
+    (
+        "Fen Bilimleri",
+        (
+            "fenbilimleri",
+            "yerkabugu",
+            "kayac",
+            "mineral",
+            "fosil",
+            "maden",
+            "besinler",
+            "besin",
+            "proteinler",
+            "protein",
+            "vitaminler",
+            "vitamin",
+            "karbonhidrat",
+            "karbonhidratlar",
+            "obezite",
+            "miknatis",
+            "kuvvet",
+            "madde",
+            "karisim",
+            "buharlasma",
+            "erime",
+            "aydinlatma",
+            "isikkirliligi",
+            "seskirliligi",
+            "geridonusum",
+            "elektrik",
+            "ampul",
+            "dunya",
+            "evren",
+            "canlilar",
+            "enerji",
+            "isitisi",
+            "fotosentez",
+            "solunum",
+        ),
+    ),
     (
         "Matematik",
         (
@@ -52,26 +95,13 @@ _DERS_HINTS = (
             "cikarma",
             "aci",
             "cevre",
-            "alan",
+            "alanolc",
+            "alanhesab",
             "hacim",
             "olcme",
             "oruntu",
             "ritmik",
             "grafik",
-        ),
-    ),
-    (
-        "Fen Bilimleri",
-        (
-            "fenbilimleri",
-            "maddeyi",
-            "canlilar",
-            "dunya",
-            "evren",
-            "kuvvet",
-            "enerji",
-            "elektrik",
-            "isitisi",
         ),
     ),
     (
@@ -191,17 +221,49 @@ def _fold(s: str) -> str:
     return (s or "").strip().lower().translate(table).replace(" ", "")
 
 
+_TR_BOUND = r"a-zçğıöşüâîûA-ZÇĞİÖŞÜÂÎÛ0-9"
+
+
+def _hint_matches(text: str, key: str) -> bool:
+    k = (key or "").strip()
+    if len(k) < 4:
+        return False
+    src = text or ""
+    if len(k) >= 7:
+        return k.lower() in src.lower()
+    escaped = re.escape(k)
+    bound_after = rf"(?![{_TR_BOUND}])"
+    bound_before = rf"(?<![{_TR_BOUND}])"
+    if re.compile(
+        bound_before + escaped + bound_after,
+        re.IGNORECASE,
+    ).search(src):
+        return True
+    # Türkçe ekli biçimler (ör. kesir → kesirlerinin)
+    return bool(
+        re.compile(
+            bound_before + escaped + rf"(?=[{_TR_BOUND}])",
+            re.IGNORECASE,
+        ).search(src)
+    )
+
+
 def infer_ders(text: str) -> str:
-    """Soru metni / başlıktan ders adı. Kısa ipucu yok."""
-    blob = _fold(text)
-    if not blob:
+    """Soru metni / başlıktan ders adı. Kelime sınırı + en güçlü ipucu."""
+    src = (text or "").strip()
+    if not src:
         return ""
+    best_ders = ""
+    best_score = 0
     for ders, keys in _DERS_HINTS:
         for key in keys:
-            k = _fold(key)
-            if len(k) >= 4 and k in blob:
-                return ders
-    return ""
+            if not _hint_matches(src, key):
+                continue
+            score = len(key)
+            if score > best_score:
+                best_score = score
+                best_ders = ders
+    return best_ders
 
 
 def resolve_scan_fields(
@@ -309,9 +371,13 @@ def save_extracted_questions(
         if topic is None:
             continue
         opts = row.get("options") or {}
+        sub_blob = " ".join(
+            [konu, str(row.get("stem") or ""), *(str(v) for v in opts.values() if v)]
+        )
         q = Question(
             public_id=f"ilk_{uuid.uuid4().hex[:10]}",
             topic=topic,
+            subtopic=(classify_ilkokul_subtopic(topic.slug, sub_blob) or topic.name)[:160],
             stem=row["stem"],
             option_a=opts.get("A") or "",
             option_b=opts.get("B") or "",

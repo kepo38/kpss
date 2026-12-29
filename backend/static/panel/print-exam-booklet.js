@@ -162,9 +162,40 @@
 
   window.PePrintRender.applyTables = applyTables;
 
+  function optionBlockOverflows(ul) {
+    var box = ul.parentElement || ul;
+    if (ul.scrollWidth > ul.clientWidth + 1) return true;
+    var boxRect = box.getBoundingClientRect();
+    var items = ul.querySelectorAll("li");
+    for (var i = 0; i < items.length; i++) {
+      var rect = items[i].getBoundingClientRect();
+      if (rect.width < 1) continue;
+      if (rect.right > boxRect.right + 1 || rect.left < boxRect.left - 1) return true;
+    }
+    return false;
+  }
+
+  function fitOptionRows(root) {
+    var scope = root || document;
+    scope.querySelectorAll(".q-options.is-row, .q-options.is-grid").forEach(function (ul) {
+      if (ul.hidden) return;
+      if (ul.classList.contains("is-row") && optionBlockOverflows(ul)) {
+        ul.classList.remove("is-row");
+        ul.classList.add("is-grid");
+      }
+      if (ul.classList.contains("is-grid") && optionBlockOverflows(ul)) {
+        ul.classList.remove("is-grid");
+        ul.classList.add("is-stack");
+      }
+    });
+  }
+
+  window.PePrintRender.fitOptionRows = fitOptionRows;
+
   function go() {
     document.querySelectorAll("[data-math]").forEach(renderNode);
     applyTables();
+    fitOptionRows();
   }
 
   if (document.readyState === "loading") {

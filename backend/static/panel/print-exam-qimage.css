@@ -1,9 +1,11 @@
-/* Kitapçık soru görseli — sürükle/küçült/üste-alta/sil; baskıda yalnız görsel ve boyutu kalır. */
-.q-sheet .q-image {
+/* Kitapçık ve tek soru önizleme görselleri — sürükle/küçült/üste-alta/sil; baskıda yalnız görsel ve boyutu kalır. */
+.q-sheet .q-image,
+body.q-print-one .q-image {
   position: relative;
   text-align: center;
 }
-.q-sheet .q-image-frame {
+.q-sheet .q-image-frame,
+body.q-print-one .q-image-frame {
   position: relative;
   display: inline-block;
   max-width: 100%;
@@ -14,19 +16,23 @@
   user-select: none;
   cursor: pointer;
 }
-.q-sheet .q-image-frame img {
+.q-sheet .q-image-frame img,
+body.q-print-one .q-image-frame img {
   display: block;
   margin: 0;
   -webkit-user-drag: none;
 }
-.q-sheet .q-image.is-custom .q-image-frame {
+.q-sheet .q-image.is-custom .q-image-frame,
+body.q-print-one .q-image.is-custom .q-image-frame {
   z-index: 6;
 }
-.q-sheet .q-image.has-w .q-image-frame {
+.q-sheet .q-image.has-w .q-image-frame,
+body.q-print-one .q-image.has-w .q-image-frame {
   width: var(--q-img-w);
   max-width: 100%;
 }
-.q-sheet .q-image.has-w .q-image-frame img {
+.q-sheet .q-image.has-w .q-image-frame img,
+body.q-print-one .q-image.has-w .q-image-frame img {
   width: 100%;
   height: auto;
   max-height: 120mm;
@@ -34,13 +40,15 @@
 .pe-qimg-ui {
   display: none;
 }
-.q-sheet .q-image.is-selected .q-image-frame {
+.q-sheet .q-image.is-selected .q-image-frame,
+body.q-print-one .q-image.is-selected .q-image-frame {
   outline: 1.5px solid #2b6cff;
   outline-offset: 0;
   z-index: 25;
   cursor: move;
 }
-.q-sheet .q-image.is-selected .pe-qimg-ui {
+.q-sheet .q-image.is-selected .pe-qimg-ui,
+body.q-print-one .q-image.is-selected .pe-qimg-ui {
   display: block;
 }
 .pe-qimg-bar {
@@ -57,8 +65,12 @@
   background: rgba(15, 23, 42, 0.92);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
   white-space: nowrap;
+  max-width: min(92mm, 100vw - 16px);
+  flex-wrap: wrap;
+  justify-content: center;
 }
-.q-sheet .q-image.is-bar-below .pe-qimg-bar {
+.q-sheet .q-image.is-bar-below .pe-qimg-bar,
+body.q-print-one .q-image.is-bar-below .pe-qimg-bar {
   top: auto;
   bottom: -30px;
 }

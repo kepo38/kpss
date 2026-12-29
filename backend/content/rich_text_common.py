@@ -67,23 +67,21 @@ _TIGHTEN_PATTERNS: tuple[tuple[re.Pattern[str], str, str], ...] = (
     ),
     (re.compile(r"(?<!\S)\*\*\s+([^*\n]+?:)\*\*"), "**", "**"),
     (re.compile(r"(?<!\S)\*\*[ \t]+([^*\n]+?)[ \t]+\*\*"), "**", "**"),
-    (re.compile(r"__[ \t]+([^_\n]+?)[ \t]+__"), "__", "__"),
+    (re.compile(r"(?<!\S)__[ \t]+([^_\n]+?)[ \t]+__"), "__", "__"),
     (re.compile(r"(?<!\*)\*[ \t]+([^*\n]+?)[ \t]+\*(?!\*)"), "*", "*"),
     (re.compile(r"(?<!\S)\*\*([^*\n]+?)[ \t]+\*\*"), "**", "**"),
-    (re.compile(r"__([^_\n]+?)[ \t]+__"), "__", "__"),
+    (re.compile(r"(?<!\S)__([^_\n]+?)[ \t]+__"), "__", "__"),
 )
 
-_EXTERIOR_BOLD_OPEN = re.compile(
-    r"([0-9A-Za-zĞğİıÖöŞşÜüÇç'’])(\*\*)(?!\*)(?=[0-9A-Za-zĞğİıÖöŞşÜüÇç'’])"
+_UNDERLINE_LEAD_SPACE_RE = re.compile(
+    r"(^|[^0-9A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû'’])__[ \t]+([^_\n]+?)__"
 )
+
 _EXTERIOR_BOLD_CLOSE = re.compile(
-    r"(?<=[^\s*])(\*\*)(?!\*)([0-9A-Za-zĞğİıÖöŞşÜüÇç'’])"
-)
-_EXTERIOR_UNDER_OPEN = re.compile(
-    r"([0-9A-Za-zĞğİıÖöŞşÜüÇç'’])(__)(?!_)(?=[0-9A-Za-zĞğİıÖöŞşÜüÇç'’])"
+    r"(?<=[^\s*0-9A-Za-zĞğİıÖöŞşÜüÇç'’])(\*\*)(?!\*)([0-9A-Za-zĞğİıÖöŞşÜüÇç'’])"
 )
 _EXTERIOR_UNDER_CLOSE = re.compile(
-    r"(?<=[^\s_])(__)(?!_)([0-9A-Za-zĞğİıÖöŞşÜüÇç'’])"
+    r"(?<=[^\s_0-9A-Za-zĞğİıÖöŞşÜüÇç'’])(__)(?!_)([0-9A-Za-zĞğİıÖöŞşÜüÇç'’])"
 )
 
 _SPLIT_BOLD_RE = re.compile(
@@ -482,6 +480,12 @@ def tighten_markdown_markers(text: str) -> str:
             lambda m, o=open_m, c=close_m: _peel_markers(m.group(0), m.group(1), o, c),
             src,
         )
+    def _peel_underline_lead(match: re.Match[str]) -> str:
+        inner = match.group(2)
+        trail = " " if inner[-1:] in " \t" else ""
+        return f"{match.group(1)}__{inner.strip()}__{trail}"
+
+    src = _UNDERLINE_LEAD_SPACE_RE.sub(_peel_underline_lead, src)
     return src
 
 
@@ -501,18 +505,45 @@ def _restore_markdown_spans(text: str, holders: list[str]) -> str:
     return _MD_HOLDER_RE.sub(repl, text)
 
 
+def _space_after_closing_mark(text: str, mark: str, pattern: re.Pattern[str]) -> str:
+    def repl(match: re.Match[str]) -> str:
+        nxt = match.group(2)
+        rest = match.string[match.end() :]
+        close_at = rest.find(mark)
+        nl = rest.find("\n")
+        opens_span = (
+            not nxt.isdigit()
+            and close_at != -1
+            and (nl == -1 or close_at < nl)
+        )
+        if opens_span:
+            return match.group(0)
+        return f"{match.group(1)} {match.group(2)}"
+
+    return pattern.sub(repl, text)
+
+
 def _ensure_markdown_exterior_spaces(text: str) -> str:
+    """``).**4`` / ``:**1`` bitişiğine boşluk koy; kelime içi ``**kel**ime`` bölünmez."""
     holders: list[str] = []
 
     def hold(match: re.Match[str]) -> str:
         holders.append(match.group(0))
         return f"§§M{len(holders) - 1}§§"
 
-    src = re.sub(r"\$\$[\s\S]+?\$\$|\$[^$\n]+\$", hold, text)
-    src = _EXTERIOR_BOLD_OPEN.sub(r"\1 \2", src)
-    src = _EXTERIOR_UNDER_OPEN.sub(r"\1 \2", src)
-    src = _EXTERIOR_BOLD_CLOSE.sub(r"\1 \2", src)
-    src = _EXTERIOR_UNDER_CLOSE.sub(r"\1 \2", src)
+    src = re.sub(r"\$\$[\s\S]+?\$\$|\$[^$\n]+\$", hold, text or "")
+    src = re.sub(
+        r"([0-9A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû'’])(\*\*)(?!\*)(?=\d)",
+        r"\1\2 ",
+        src,
+    )
+    src = re.sub(
+        r"([0-9A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû'’])(__)(?!_)(?=\d)",
+        r"\1\2 ",
+        src,
+    )
+    src = _space_after_closing_mark(src, "**", _EXTERIOR_BOLD_CLOSE)
+    src = _space_after_closing_mark(src, "__", _EXTERIOR_UNDER_CLOSE)
     src = _MATH_HOLDER_RE.sub(
         lambda m: holders[int(m.group(1))] if int(m.group(1)) < len(holders) else m.group(0),
         src,
@@ -1963,7 +1994,9 @@ def normalize_markup(text: str) -> str:
     src = re.sub(r"<div\b[^>]*>", "", src, flags=re.I)
     src = _replace_simple_html_tags(src)
     src = demote_block_underline_markup(src)
+    src = re.sub(r"(\))(__|\*\*)(?=[^\s*_])", r"\1 \2", src)
     src = tighten_markdown_markers(src)
+    src = re.sub(r"(\))(__|\*\*)(?=[^\s*_])", r"\1 \2", src)
     src = _ensure_markdown_exterior_spaces(src)
     src = _SPLIT_BOLD_RE.sub(r"**\1\2**", src)
     src = re.sub(r"^\s*\*\*\s*$", "", src, flags=re.MULTILINE)
@@ -2084,14 +2117,50 @@ def collapse_italic_quote_marker_spaces(text: str) -> str:
     return re.sub(r'\*[ \t]+(")', r'*\1', text or "")
 
 
+_GLUED_BOLD_OPEN_LETTER = frozenset("abcçdefgğhıijklmnoöprsştuüvyzâîû")
+
+
 def repair_inline_glued_bold(text: str) -> str:
-    """Kelimeye yapışık ``olarak** vurgu**`` → ``olarak **vurgu**``."""
+    """Kelimeye yapışık ``olarak** vurgu**`` → ``olarak **vurgu**``.
+
+    Kapanış ``**`` işaretini açılış sanıp sonraki kalın aralığı yutmaz.
+    """
     src = re.sub(r"(→)\s*\*\*\s*", r"\1 **", text or "")
+    out: list[str] = []
+    i = 0
+    open_mark = False
+    n = len(src)
+    while i < n:
+        if src.startswith("**", i):
+            prev = out[-1] if out else ""
+            nxt = src[i + 2] if i + 2 < n else ""
+            if (
+                not open_mark
+                and prev
+                and prev.lower() in _GLUED_BOLD_OPEN_LETTER
+                and nxt in " \t"
+            ):
+                out.append(" **")
+                i += 2
+                while i < n and src[i] in " \t":
+                    i += 1
+                open_mark = True
+                continue
+            open_mark = not open_mark
+            out.append("**")
+            i += 2
+            continue
+        out.append(src[i])
+        i += 1
+    return "".join(out)
+
+
+def rejoin_initial_abbreviations(text: str) -> str:
+    """``T.\\nC.`` gibi tek harfli kısaltma kırığını ``T.C.`` yapar."""
     return re.sub(
-        r"(?<=[a-zçğıöşüâîû])[ \t]*\*\*[ \t]+([^*\n]+?)\*\*",
-        lambda m: f" **{m.group(1).strip()}**",
-        src,
-        flags=re.IGNORECASE,
+        r"\b([A-ZÇĞİÖŞÜÂÎÛ])\.[ \t]*\n[ \t]*([A-ZÇĞİÖŞÜÂÎÛ])\.",
+        r"\1.\2.",
+        text or "",
     )
 
 
@@ -2229,7 +2298,9 @@ def normalize_roman_solution_sections(text: str) -> str:
 
 def restore_collapsed_breaks(text: str) -> str:
     """Google / sohbet kopyasında yutulan satır kırıklarını geri aç."""
-    src = merge_split_inline_dollar_math((text or "").replace("\r\n", "\n").replace("\r", "\n"))
+    src = rejoin_initial_abbreviations(
+        merge_split_inline_dollar_math((text or "").replace("\r\n", "\n").replace("\r", "\n"))
+    )
     if not src:
         return src
     math_holders: list[str] = []
@@ -2413,6 +2484,7 @@ def restore_collapsed_breaks(text: str) -> str:
     src = re.sub(r"\n{3,}", "\n\n", src)
     src = repair_inline_glued_bold(src)
     src = split_glued_secenek_headers(src)
+    src = rejoin_initial_abbreviations(src)
     return src.lstrip("\n")
 
 

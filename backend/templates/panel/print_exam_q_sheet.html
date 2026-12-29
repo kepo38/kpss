@@ -31,15 +31,11 @@
         {% include "panel/partials/print_exam_watermark.html" %}
         {% endif %}
         <span class="q-num">{{ row.display_number|default:row.number }}.</span>
-        <div class="q-main">
+        <div class="q-main" data-image-side="{{ row.image_side|default:'center' }}">
           {% if row.scenario_stem %}
           <div class="q-scenario" data-math data-raw="{{ row.scenario_stem|escape }}">{{ row.scenario_stem }}</div>
           {% endif %}
-          <div class="q-stem q-stem-above" data-math data-raw="{{ row.stem_above|escape }}"{% if not row.stem_above %} hidden{% endif %}>{{ row.stem_above }}</div>
-          {% if row.has_image %}
-          {% localize off %}<div class="q-image{% if row.image_box %} is-custom{% if row.image_box.w_mm %} has-w{% endif %}{% endif %}" data-img-w="{{ row.image_box.w_mm|default:0 }}" data-img-x="{{ row.image_box.x_mm|default:0 }}" data-img-y="{{ row.image_box.y_mm|default:0 }}"{% if row.image_box %} style="{% if row.image_box.w_mm %}--q-img-w:{{ row.image_box.w_mm }}mm;{% endif %}--q-img-x:{{ row.image_box.x_mm }}mm;--q-img-y:{{ row.image_box.y_mm }}mm;"{% endif %}><div class="q-image-frame"><img src="{{ row.question.image.url }}" alt="" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem" data-question-id="{{ row.question.id }}" data-image-field="image"></div></div>{% endlocalize %}
-          {% endif %}
-          <div class="q-stem q-stem-below" data-math data-raw="{{ row.stem_below|escape }}"{% if not row.stem_below %} hidden{% endif %}>{{ row.stem_below }}</div>
+          {% include "panel/partials/print_exam_q_media.html" %}
           {% if row.figure_svg %}
           <div class="q-figure">{{ row.figure_svg|safe }}</div>
           {% endif %}

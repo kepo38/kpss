@@ -1082,6 +1082,44 @@ class RichTextNormalizationTests(SimpleTestCase):
         self.assertIn("**Berlin Antlaşması**", out)
         self.assertIn("**genel, çok uluslu ve çok yönlü**", out)
 
+    def test_intra_word_marks_keep_word_together(self):
+        self.assertEqual(normalize_markup("**kel**ime"), "**kel**ime")
+        self.assertEqual(normalize_markup("ke__li__me"), "ke__li__me")
+        self.assertEqual(normalize_markup("{green}kel{/green}ime"), "{green}kel{/green}ime")
+
+    def test_telegram_bold_spans_keep_neighbor_spaces(self):
+        from content.rich_text_common import repair_inline_glued_bold
+
+        src = "Yarışmada **bin** metre koştu. / Otobüs durağından araca **bindi.**"
+        self.assertEqual(repair_inline_glued_bold(src), src)
+        glued = "Türk adını siyasi bir kimlik olarak** resmî devlet adı** olarak kullanan"
+        self.assertIn("olarak **resmî devlet adı**", repair_inline_glued_bold(glued))
+        two = "**talebeler** sözcüğünün eş anlamlısı **öğrenciler** sözcüğüdür."
+        self.assertEqual(repair_inline_glued_bold(two), two)
+
+    def test_initial_abbreviation_is_not_split(self):
+        kept = restore_collapsed_breaks("Ön yüzde T.C. Kimlik Numarası vardır.")
+        self.assertIn("T.C.", kept)
+        self.assertNotIn("T.\nC.", kept)
+        rejoined = restore_collapsed_breaks("Ön Yüz: T.\nC. Kimlik Numarası")
+        self.assertIn("T.C.", rejoined)
+        self.assertNotIn("T.\nC.", rejoined)
+        split = restore_collapsed_breaks("...aynıdır ($a^b \\equiv a$).Verilen ana bilgi")
+        self.assertIn(".\nVerilen", split)
+
+    def test_underline_after_roman_label_gets_space(self):
+        out = normalize_markup("(II)__ kıymetli__ eserleri")
+        self.assertEqual(out, "(II) __kıymetli__ eserleri")
+        self.assertEqual(normalize_markup(out), out)
+        stem = (
+            "(III)__ misafirlere__ broşür dağıttı. "
+            "Herkes (IV)__ süratle__ salondan ayrıldı."
+        )
+        laid = normalize_markup(stem)
+        self.assertIn("(III) __misafirlere__ broşür", laid)
+        self.assertIn("(IV) __süratle__", laid)
+        self.assertEqual(normalize_markup(laid), laid)
+
     def test_strip_google_docs_xpm_latex_blob(self):
         """Kapanmayan TgQPHd + data-xpm-latex → $…$; SVG/speech silinir."""
         from content.rich_text_common import (

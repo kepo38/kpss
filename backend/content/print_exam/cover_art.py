@@ -12,6 +12,12 @@ from PIL import Image, ImageDraw, ImageFont
 from content.models import PrintExam
 
 from .cover import COVER_ART_MINUTES, cover_overlay_state
+from .print_dpi import (
+    PRINT_DPI,
+    prepare_cover_bytes_300dpi,
+    save_cover_jpeg_300dpi,
+    upscale_cover_canvas,
+)
 
 COVER_ART_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "print-exam-cover.jpg"
 BACK_ART_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "print-exam-back.jpg"
@@ -166,6 +172,9 @@ def _draw_stats(im: Image.Image, questions: int, minutes: int) -> None:
 
 def cover_subject_counts(exam: PrintExam | None) -> list[tuple[str, int]]:
     """Kapaktaki ders sırası ve o denemedeki soru adedi."""
+    from .assemble import included_subjects_for_exam, subject_order_for_exam
+
+    names = {slug: name for slug, name in _COVER_SUBJECTS}
     counts = {slug: 0 for slug, _name in _COVER_SUBJECTS}
     if exam is not None and getattr(exam, "pk", None):
         from content.models import PrintExamItem
@@ -176,7 +185,13 @@ def cover_subject_counts(exam: PrintExam | None) -> list[tuple[str, int]]:
         for slug in slugs:
             if slug in counts:
                 counts[slug] += 1
-    return [(name, counts[slug]) for slug, name in _COVER_SUBJECTS]
+    order = subject_order_for_exam(exam)
+    included = set(included_subjects_for_exam(exam))
+    return [
+        (names[slug], counts[slug])
+        for slug in order
+        if slug in names and slug in included
+    ]
 
 
 def subject_count_lines(exam: PrintExam | None) -> tuple[str, str]:
@@ -291,7 +306,20 @@ def _custom_cover_bytes(exam: PrintExam | None) -> tuple[bytes, str] | None:
         image.close()
     if not payload:
         return None
-    return payload, content_type
+    try:
+        with Image.open(BytesIO(payload)) as check:
+            dpi = check.info.get("dpi")
+            dpi_ok = bool(
+                isinstance(dpi, tuple)
+                and len(dpi) >= 2
+                and abs(float(dpi[0]) - PRINT_DPI) < 1.0
+                and abs(float(dpi[1]) - PRINT_DPI) < 1.0
+            )
+            if dpi_ok:
+                return payload, content_type
+        return prepare_cover_bytes_300dpi(payload, filename=name or "cover.jpg")
+    except Exception:
+        return payload, content_type
 
 
 def _blend(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
@@ -341,11 +369,14 @@ def _back_grade_label(exam: PrintExam | None) -> str:
 
 
 def _draw_back_grade(im: Image.Image, exam: PrintExam | None) -> None:
-    """Sayfanın en üst ortasına denemenin sınıfını basar."""
+    """Sayfanın en üst ortasına denemenin sınıfını basar (300 DPI ölçekli)."""
     label = _back_grade_label(exam)
+    sx = im.size[0] / 864.0
+    sy = im.size[1] / 1152.0
+    s = (sx + sy) / 2.0
     draw = ImageDraw.Draw(im)
-    font = _font(("ariblk.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"), 22)
-    tracking = 3
+    font = _font(("ariblk.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"), max(16, int(round(22 * s))))
+    tracking = max(1, int(round(3 * sx)))
     glyphs = []
     text_w = 0
     top_ink = 0
@@ -359,27 +390,44 @@ def _draw_back_grade(im: Image.Image, exam: PrintExam | None) -> None:
         top_ink = min(top_ink, box[1]) if index else box[1]
         bottom_ink = max(bottom_ink, box[3])
     text_h = bottom_ink - top_ink
-    pad_x, pad_y = 18, 8
+    pad_x, pad_y = int(round(18 * sx)), int(round(8 * sy))
     box_w = text_w + pad_x * 2
     box_h = text_h + pad_y * 2
-    left = int(432 - box_w / 2)
-    top = 10
+    cx = im.size[0] / 2.0
+    left = int(round(cx - box_w / 2.0))
+    top = int(round(10 * sy))
     right = left + int(box_w)
     bottom = top + int(box_h)
-    draw.rounded_rectangle((left, top, right, bottom), radius=5, fill=(251, 247, 238), outline=(196, 163, 90), width=2)
-    draw.rounded_rectangle((left + 3, top + 3, right - 3, bottom - 3), radius=3, outline=(196, 163, 90), width=1)
-    x = 432 - text_w / 2
+    outer_w = max(1, int(round(2 * s)))
+    inner_w = max(1, int(round(1 * s)))
+    inset = max(2, int(round(3 * s)))
+    draw.rounded_rectangle(
+        (left, top, right, bottom),
+        radius=max(3, int(round(5 * s))),
+        fill=(251, 247, 238),
+        outline=(196, 163, 90),
+        width=outer_w,
+    )
+    draw.rounded_rectangle(
+        (left + inset, top + inset, right - inset, bottom - inset),
+        radius=max(2, int(round(3 * s))),
+        outline=(196, 163, 90),
+        width=inner_w,
+    )
+    x = cx - text_w / 2.0
     y = top + pad_y - top_ink
     for index, (char, box) in enumerate(glyphs):
         draw.text((x - box[0], y), char, font=font, fill=(44, 36, 104))
         x += (box[2] - box[0]) + tracking
     rule_y = (top + bottom) // 2
-    draw.line((left - 78, rule_y, left - 12, rule_y), fill=(196, 163, 90), width=2)
-    draw.line((right + 12, rule_y, right + 78, rule_y), fill=(196, 163, 90), width=2)
+    rule_far = int(round(78 * sx))
+    rule_near = int(round(12 * sx))
+    draw.line((left - rule_far, rule_y, left - rule_near, rule_y), fill=(196, 163, 90), width=outer_w)
+    draw.line((right + rule_near, rule_y, right + rule_far, rule_y), fill=(196, 163, 90), width=outer_w)
 
 
 def render_back_image(exam: PrintExam | None = None) -> tuple[bytes, str]:
-    """Arka kapakta yuvarlak logolar kalkar, şerit yukarı alınır, sınıf üst ortaya yazılır."""
+    """Arka kapakta yuvarlak logolar kalkar, şerit yukarı alınır, sınıf üst ortaya 300 DPI basılır."""
     src = Image.open(BACK_ART_PATH).convert("RGB")
     im = src.copy()
     px = im.load()
@@ -403,15 +451,14 @@ def render_back_image(exam: PrintExam | None = None) -> tuple[bytes, str]:
         for x in list(range(0, left)) + list(range(right, im.size[0])):
             dp[x, y] = op[x, y]
     _erase_back_grade_badge(im)
-    _draw_back_grade(im, exam)
-    out = BytesIO()
-    im.save(out, format="JPEG", quality=94, subsampling=0)
     src.close()
-    return out.getvalue(), "image/jpeg"
+    im = upscale_cover_canvas(im)
+    _draw_back_grade(im, exam)
+    return save_cover_jpeg_300dpi(im), "image/jpeg"
 
 
 def render_cover_image(exam: PrintExam | None, booklet_kind: str) -> tuple[bytes, str]:
-    """Kurs kapağı varsa o basılır; yoksa orijinal afiş, QR'sız ve ders sayılı."""
+    """Kurs kapağı varsa o basılır; yoksa orijinal afiş 300 DPI A4, QR'sız ve ders sayılı."""
     custom = _custom_cover_bytes(exam)
     if custom is not None:
         return custom
@@ -420,6 +467,8 @@ def render_cover_image(exam: PrintExam | None, booklet_kind: str) -> tuple[bytes
     im = Image.open(BytesIO(original)).convert("RGB")
     if state["show_kind"]:
         _erase_letter(im)
+    im = upscale_cover_canvas(im)
+    if state["show_kind"]:
         _draw_letter(im, str(state["kind"]))
     if state["show_stats"]:
         questions = 0
@@ -430,6 +479,4 @@ def render_cover_image(exam: PrintExam | None, booklet_kind: str) -> tuple[bytes
         _draw_stats(im, questions, minutes)
     _draw_subject_counts(im, exam)
     _stamp_front_logo(im)
-    out = BytesIO()
-    im.save(out, format="JPEG", quality=94, subsampling=0)
-    return out.getvalue(), "image/jpeg"
+    return save_cover_jpeg_300dpi(im), "image/jpeg"

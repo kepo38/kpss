@@ -1,0 +1,56 @@
+{% load l10n %}
+{% localize off %}
+{% if row.image_side == "left" or row.image_side == "right" %}
+<div class="q-side is-{{ row.image_side }}">
+  {% if row.image_side == "left" and row.has_any_image %}
+  <div class="q-images{% if row.has_image and row.has_image_2 %} has-two{% endif %}">
+    {% if row.has_image %}
+    <div class="q-image{% if row.image_box %} is-custom{% if row.image_box.w_mm %} has-w{% endif %}{% endif %}" data-image-field="image" data-img-w="{{ row.image_box.w_mm|default:0 }}" data-img-x="{{ row.image_box.x_mm|default:0 }}" data-img-y="{{ row.image_box.y_mm|default:0 }}"{% if row.image_box %} style="{% if row.image_box.w_mm %}--q-img-w:{{ row.image_box.w_mm }}mm;{% endif %}--q-img-x:{{ row.image_box.x_mm }}mm;--q-img-y:{{ row.image_box.y_mm }}mm;"{% endif %}><div class="q-image-frame"><img src="{{ row.question.image.url }}" alt="" {% if page_key %}data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem"{% endif %} data-question-id="{{ row.question.id }}" data-image-field="image"></div></div>
+    {% endif %}
+    {% if row.has_image_2 %}
+    <div class="q-image{% if row.image_2_box %} is-custom{% if row.image_2_box.w_mm %} has-w{% endif %}{% endif %}" data-image-field="image_2" data-img-w="{{ row.image_2_box.w_mm|default:0 }}" data-img-x="{{ row.image_2_box.x_mm|default:0 }}" data-img-y="{{ row.image_2_box.y_mm|default:0 }}"{% if row.image_2_box %} style="{% if row.image_2_box.w_mm %}--q-img-w:{{ row.image_2_box.w_mm }}mm;{% endif %}--q-img-x:{{ row.image_2_box.x_mm }}mm;--q-img-y:{{ row.image_2_box.y_mm }}mm;"{% endif %}><div class="q-image-frame"><img src="{{ row.question.image_2.url }}" alt="" {% if page_key %}data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem2"{% endif %} data-question-id="{{ row.question.id }}" data-image-field="image_2"></div></div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if row.stem_above %}
+  <div class="q-stem q-stem-above" data-math data-raw="{{ row.stem_above|escape }}">{{ row.stem_above }}</div>
+  {% elif row.stem_below %}
+  <div class="q-stem q-stem-below" data-math data-raw="{{ row.stem_below|escape }}">{{ row.stem_below }}</div>
+  {% else %}
+  <div class="q-stem q-stem-above" data-math data-raw="" hidden></div>
+  {% endif %}
+  {% if row.image_side == "right" and row.has_any_image %}
+  <div class="q-images{% if row.has_image and row.has_image_2 %} has-two{% endif %}">
+    {% if row.has_image %}
+    <div class="q-image{% if row.image_box %} is-custom{% if row.image_box.w_mm %} has-w{% endif %}{% endif %}" data-image-field="image" data-img-w="{{ row.image_box.w_mm|default:0 }}" data-img-x="{{ row.image_box.x_mm|default:0 }}" data-img-y="{{ row.image_box.y_mm|default:0 }}"{% if row.image_box %} style="{% if row.image_box.w_mm %}--q-img-w:{{ row.image_box.w_mm }}mm;{% endif %}--q-img-x:{{ row.image_box.x_mm }}mm;--q-img-y:{{ row.image_box.y_mm }}mm;"{% endif %}><div class="q-image-frame"><img src="{{ row.question.image.url }}" alt="" {% if page_key %}data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem"{% endif %} data-question-id="{{ row.question.id }}" data-image-field="image"></div></div>
+    {% endif %}
+    {% if row.has_image_2 %}
+    <div class="q-image{% if row.image_2_box %} is-custom{% if row.image_2_box.w_mm %} has-w{% endif %}{% endif %}" data-image-field="image_2" data-img-w="{{ row.image_2_box.w_mm|default:0 }}" data-img-x="{{ row.image_2_box.x_mm|default:0 }}" data-img-y="{{ row.image_2_box.y_mm|default:0 }}"{% if row.image_2_box %} style="{% if row.image_2_box.w_mm %}--q-img-w:{{ row.image_2_box.w_mm }}mm;{% endif %}--q-img-x:{{ row.image_2_box.x_mm }}mm;--q-img-y:{{ row.image_2_box.y_mm }}mm;"{% endif %}><div class="q-image-frame"><img src="{{ row.question.image_2.url }}" alt="" {% if page_key %}data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem2"{% endif %} data-question-id="{{ row.question.id }}" data-image-field="image_2"></div></div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% if row.stem_above and row.stem_below %}
+<div class="q-stem q-stem-below" data-math data-raw="{{ row.stem_below|escape }}">{{ row.stem_below }}</div>
+{% elif not row.stem_above and not row.stem_below %}
+<div class="q-stem q-stem-below" data-math data-raw="" hidden></div>
+{% elif row.stem_above %}
+<div class="q-stem q-stem-below" data-math data-raw="" hidden></div>
+{% else %}
+<div class="q-stem q-stem-above" data-math data-raw="" hidden></div>
+{% endif %}
+{% else %}
+<div class="q-stem q-stem-above" data-math data-raw="{{ row.stem_above|escape }}"{% if not row.stem_above %} hidden{% endif %}>{{ row.stem_above }}</div>
+{% if row.has_any_image or not page_key %}
+<div class="q-images{% if row.has_image and row.has_image_2 %} has-two{% endif %}"{% if not row.has_any_image %} hidden{% endif %}>
+  {% if row.has_image %}
+  <div class="q-image{% if row.image_box %} is-custom{% if row.image_box.w_mm %} has-w{% endif %}{% endif %}" data-image-field="image" data-img-w="{{ row.image_box.w_mm|default:0 }}" data-img-x="{{ row.image_box.x_mm|default:0 }}" data-img-y="{{ row.image_box.y_mm|default:0 }}"{% if row.image_box %} style="{% if row.image_box.w_mm %}--q-img-w:{{ row.image_box.w_mm }}mm;{% endif %}--q-img-x:{{ row.image_box.x_mm }}mm;--q-img-y:{{ row.image_box.y_mm }}mm;"{% endif %}><div class="q-image-frame"><img src="{{ row.question.image.url }}" alt="" {% if page_key %}data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem"{% endif %} data-question-id="{% if row.question %}{{ row.question.id }}{% endif %}" data-image-field="image"></div></div>
+  {% endif %}
+  {% if row.has_image_2 %}
+  <div class="q-image{% if row.image_2_box %} is-custom{% if row.image_2_box.w_mm %} has-w{% endif %}{% endif %}" data-image-field="image_2" data-img-w="{{ row.image_2_box.w_mm|default:0 }}" data-img-x="{{ row.image_2_box.x_mm|default:0 }}" data-img-y="{{ row.image_2_box.y_mm|default:0 }}"{% if row.image_2_box %} style="{% if row.image_2_box.w_mm %}--q-img-w:{{ row.image_2_box.w_mm }}mm;{% endif %}--q-img-x:{{ row.image_2_box.x_mm }}mm;--q-img-y:{{ row.image_2_box.y_mm }}mm;"{% endif %}><div class="q-image-frame"><img src="{{ row.question.image_2.url }}" alt="" {% if page_key %}data-edit-key="{{ page_key }}:{{ row.question.public_id }}:stem2"{% endif %} data-question-id="{% if row.question %}{{ row.question.id }}{% endif %}" data-image-field="image_2"></div></div>
+  {% endif %}
+</div>
+{% endif %}
+<div class="q-stem q-stem-below" data-math data-raw="{{ row.stem_below|escape }}"{% if not row.stem_below %} hidden{% endif %}>{{ row.stem_below }}</div>
+{% endif %}
+{% endlocalize %}

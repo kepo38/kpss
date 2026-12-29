@@ -83,35 +83,60 @@
     return el;
   }
 
-  function syncStemImage(doc, src) {
+  function syncStemImages(doc, src1, src2) {
     var main = doc.querySelector(".q-main");
     if (!main) return null;
-    var box = main.querySelector(".q-image");
-    if (!src) {
-      if (box) box.hidden = true;
-      return box;
-    }
-    if (!box) {
-      box = doc.createElement("div");
-      box.className = "q-image";
-      var img = doc.createElement("img");
-      img.alt = "";
-      box.appendChild(img);
+    var wrap = main.querySelector(".q-images");
+    if (!wrap) {
+      wrap = doc.createElement("div");
+      wrap.className = "q-images";
       var aboveNode = main.querySelector(".q-stem-above, .q-stem");
       if (aboveNode && aboveNode.nextSibling) {
-        main.insertBefore(box, aboveNode.nextSibling);
+        main.insertBefore(wrap, aboveNode.nextSibling);
       } else if (aboveNode) {
-        main.appendChild(box);
+        main.appendChild(wrap);
       } else {
-        main.insertBefore(box, main.firstChild);
+        main.insertBefore(wrap, main.firstChild);
       }
     }
-    var targetImg = box.querySelector("img");
-    if (targetImg && targetImg.getAttribute("src") !== src) {
-      targetImg.setAttribute("src", src);
+    function syncOne(field, src) {
+      var box = wrap.querySelector('.q-image[data-image-field="' + field + '"]');
+      if (!src) {
+        if (box) box.hidden = true;
+        return false;
+      }
+      if (!box) {
+        box = doc.createElement("div");
+        box.className = "q-image";
+        box.setAttribute("data-image-field", field);
+        box.setAttribute("data-img-w", "0");
+        box.setAttribute("data-img-x", "0");
+        box.setAttribute("data-img-y", "0");
+        var frame = doc.createElement("div");
+        frame.className = "q-image-frame";
+        var img = doc.createElement("img");
+        img.alt = "";
+        img.setAttribute("data-image-field", field);
+        frame.appendChild(img);
+        box.appendChild(frame);
+        if (field === "image" && wrap.firstChild) {
+          wrap.insertBefore(box, wrap.firstChild);
+        } else {
+          wrap.appendChild(box);
+        }
+      }
+      var targetImg = box.querySelector("img");
+      if (targetImg && targetImg.getAttribute("src") !== src) {
+        targetImg.setAttribute("src", src);
+      }
+      box.hidden = false;
+      return true;
     }
-    box.hidden = false;
-    return box;
+    var has1 = syncOne("image", src1);
+    var has2 = syncOne("image_2", src2);
+    wrap.classList.toggle("has-two", has1 && has2);
+    wrap.hidden = !(has1 || has2);
+    return wrap;
   }
 
   function syncSolutionImage(doc, solBox, src) {
@@ -160,6 +185,7 @@
       return document.querySelector('input[name="table_header_' + n + '"]');
     });
     var qImgPreview = document.querySelector('img.pe-q-preview[data-image-field="image"]');
+    var qImg2Preview = document.querySelector('img.pe-q-preview[data-image-field="image_2"]');
 
     function toggleHeaderInputs() {
       if (!tableModeEl || !tableHdrWrap) return;
@@ -191,6 +217,7 @@
       if (!doc || !doc.body) return;
       var main = doc.querySelector(".q-main");
       if (!main) return;
+      if (win.PeImageSide && win.PeImageSide.unwrap) win.PeImageSide.unwrap(main);
 
       if (
         (!win.PePrintRender || !win.PePrintRender.richBlocksHtml) &&
@@ -205,13 +232,15 @@
       retryCount = 0;
 
       var imgSrc = previewSrc(qImgPreview);
-      var imgBox = syncStemImage(doc, imgSrc);
+      var img2Src = previewSrc(qImg2Preview);
+      var imgBox = syncStemImages(doc, imgSrc, img2Src);
+      var hasAnyImg = !!(imgSrc || img2Src);
       var rawTop = stemEl.value || "";
       var rawBot = stemBelowEl ? stemBelowEl.value || "" : "";
       var pos = imgPosEl ? imgPosEl.value : "below";
       var showTop = rawTop;
       var showBot = rawBot;
-      if (!rawBot.trim() && imgSrc && pos === "above") {
+      if (!rawBot.trim() && hasAnyImg && pos === "above") {
         showTop = "";
         showBot = rawTop;
       }
@@ -233,6 +262,9 @@
         belowNode.setAttribute("data-raw", "");
         belowNode.innerHTML = "";
       }
+      var sideEl = document.querySelector('select[name="stem_image_side"]');
+      var side = sideEl ? sideEl.value : main.getAttribute("data-image-side") || "center";
+      if (win.PeImageSide && win.PeImageSide.apply) win.PeImageSide.apply(main, side);
 
       var optList = doc.querySelector(".q-options");
       if (optList) {
@@ -240,15 +272,32 @@
           if (!item.input) return;
           var val = item.input.value || "";
           var trimmed = val.trim();
+          var preview = document.querySelector(
+            'img.pe-q-preview[data-image-field="option_' + item.letter.toLowerCase() + '_image"]'
+          );
+          var src = preview && !preview.hidden && preview.getAttribute("src") ? preview.src : "";
           var li = findOptionItem(optList, item.letter);
-          if (li && li.querySelector("img")) return;
-          if (!trimmed && item.letter !== "A") {
+          if (!trimmed && !src && item.letter !== "A") {
             if (li) li.hidden = true;
             return;
           }
           li = ensureOptionItem(doc, optList, item.letter);
           li.hidden = false;
-          setMathEl(win, li.querySelector(".opt-text"), val);
+          var img = li.querySelector("img");
+          var textEl = li.querySelector(".opt-text");
+          if (src) {
+            if (!img) {
+              img = doc.createElement("img");
+              li.appendChild(img);
+            }
+            img.src = src;
+            img.alt = item.letter;
+            if (textEl) textEl.hidden = true;
+          } else {
+            if (img) img.remove();
+            if (textEl) textEl.hidden = false;
+            setMathEl(win, textEl, val);
+          }
         });
       }
 
@@ -297,7 +346,14 @@
       }, 30);
     }
 
-    [stemEl, stemBelowEl, solutionEl, correctEl, imgPosEl, tableModeEl]
+    var imgSideEl = document.querySelector('select[name="stem_image_side"]');
+    window.addEventListener("message", function (ev) {
+      if (ev.origin !== window.location.origin) return;
+      var data = ev.data || {};
+      if (data.type !== "pe-qimg-side" || !imgSideEl) return;
+      imgSideEl.value = data.side === "left" || data.side === "right" ? data.side : "center";
+    });
+    [stemEl, stemBelowEl, solutionEl, correctEl, imgPosEl, imgSideEl, tableModeEl]
       .concat(tableHdrInputs)
       .forEach(function (el) {
         if (!el) return;
@@ -314,7 +370,7 @@
     });
 
     if (window.MutationObserver) {
-      [qImgPreview, solImgPreview].forEach(function (imgEl) {
+      [qImgPreview, qImg2Preview, solImgPreview].forEach(function (imgEl) {
         if (!imgEl) return;
         new MutationObserver(scheduleSync).observe(imgEl, {
           attributes: true,

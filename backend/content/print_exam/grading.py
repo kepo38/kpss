@@ -37,7 +37,7 @@ def solution_media_urls(text: str) -> list[str]:
 def grade_print_exam(
     exam: PrintExam, answers: dict[str, str], booklet_kind: str = "A"
 ) -> dict:
-    from .assemble import ordered_items_for_booklet
+    from .assemble import ordered_items_for_booklet, subject_order_for_exam
 
     items = ordered_items_for_booklet(exam, booklet_kind)
     by_subject: dict[str, dict] = {}
@@ -86,6 +86,7 @@ def grade_print_exam(
             topic_label,
             subject=subject.name,
             subject_slug=subject.slug,
+            unit=topic.name,
         )
         s_row["total"] += 1
         t_row["total"] += 1
@@ -106,6 +107,7 @@ def grade_print_exam(
                 "item_number": item.number,
                 "public_id": q.public_id,
                 "subject": subject.name,
+                "unit": topic.name,
                 "topic": topic_label,
                 "subtopic": q.subtopic or "",
                 "given": given,
@@ -123,9 +125,15 @@ def grade_print_exam(
         row["status"] = topic_status(row["percent"])
         return row
 
+    order = {
+        slug: i for i, slug in enumerate(subject_order_for_exam(exam))
+    }
     subjects = sorted(
         (finish(v) for v in by_subject.values()),
-        key=lambda r: subject_sort_key(r.get("slug") or r["key"], r["name"]),
+        key=lambda r: (
+            order.get(r.get("slug") or "", 99),
+            subject_sort_key(r.get("slug") or r["key"], r["name"]),
+        ),
     )
     topics = sorted((finish(v) for v in by_topic.values()), key=lambda r: r["percent"])
     weak = [t for t in topics if t["status"] != _STATUS_GOOD]

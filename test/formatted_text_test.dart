@@ -318,6 +318,18 @@ void main() {
     expect(roman, contains('göre**'));
     expect(roman, contains('\nI.'));
     expect(roman, contains('\nII.'));
+    expect(
+      FormattedText.restoreCollapsedBreaks('Ön yüzde T.C. Kimlik Numarası vardır.'),
+      contains('T.C.'),
+    );
+    expect(
+      FormattedText.restoreCollapsedBreaks('Ön Yüz: T.\nC. Kimlik Numarası'),
+      contains('T.C.'),
+    );
+    expect(
+      FormattedText.normalizeMarkup('(II)__ kıymetli__ eserleri'),
+      '(II) __kıymetli__ eserleri',
+    );
     final gluedQuestion = FormattedText.restoreCollapsedBreaks(
       r'I. $a \cdot (b + c)$ II. $a + b + c$ III. $a \cdot b + c$ **ifadelerinden hangileri __her zaman__ çift sayıdır?**',
     );

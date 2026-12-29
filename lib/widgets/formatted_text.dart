@@ -850,7 +850,7 @@ class FormattedText extends StatelessWidget {
       (m) => peel('**', '**', m.group(0)!, m.group(1)!),
     );
     t = t.replaceAllMapped(
-      RegExp(r'__[ \t]+(.+?)[ \t]+__', dotAll: true),
+      RegExp(r'(?<!\S)__[ \t]+(.+?)[ \t]+__', dotAll: true),
       (m) => peel('__', '__', m.group(0)!, m.group(1)!),
     );
     t = t.replaceAllMapped(
@@ -862,13 +862,23 @@ class FormattedText extends StatelessWidget {
       (m) => peel('**', '**', m.group(0)!, m.group(1)!),
     );
     t = t.replaceAllMapped(
-      RegExp(r'__(.+?)[ \t]+__', dotAll: true),
+      RegExp(r'(?<!\S)__(.+?)[ \t]+__', dotAll: true),
       (m) => peel('__', '__', m.group(0)!, m.group(1)!),
+    );
+    t = t.replaceAllMapped(
+      RegExp(
+        r'(^|[^0-9A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû''’])__[ \t]+([^_\n]+?)__',
+      ),
+      (m) {
+        final inner = m.group(2)!;
+        final trail = inner.endsWith(' ') || inner.endsWith('\t') ? ' ' : '';
+        return '${m.group(1)}__${inner.trim()}__$trail';
+      },
     );
     return t;
   }
 
-  /// Harf/`**` bitişikse araya boşluk koy (span DIŞI; içerik dokunulmaz).
+  /// Harf/`**` bitişikse araya boşluk koy; kelime içi `**kel**ime` bölünmez.
   static String _ensureMarkdownExteriorSpaces(String text) {
     if (text.isEmpty) return text;
     var src = text;
@@ -890,14 +900,57 @@ class FormattedText extends StatelessWidget {
 
     const letter =
         r"0-9A-Za-zÀ-ÖØ-öø-ÿĀ-ſĞğİıŞşÜüÇç";
+    final letterRe = RegExp('[$letter]');
+    String spanInner(String span) {
+      if (span.startsWith(r'$$') || span.startsWith(r'$')) return span;
+      if (span.startsWith('***') && span.endsWith('***') && span.length >= 6) {
+        return span.substring(3, span.length - 3);
+      }
+      if ((span.startsWith('**') && span.endsWith('**')) ||
+          (span.startsWith('__') && span.endsWith('__'))) {
+        return span.substring(2, span.length - 2);
+      }
+      if (span.startsWith('*') && span.endsWith('*') && span.length >= 2) {
+        return span.substring(1, span.length - 1);
+      }
+      return span;
+    }
+
+    bool edgeIsLetter(String span, {required bool start}) {
+      final inner = spanInner(span);
+      if (inner.isEmpty) return false;
+      final ch = start ? inner[0] : inner[inner.length - 1];
+      return letterRe.hasMatch(ch);
+    }
+
+    String? holderSpan(String token) {
+      final m = RegExp(r'§§E(\d+)§§').firstMatch(token);
+      if (m == null) return null;
+      final idx = int.parse(m.group(1)!);
+      if (idx < 0 || idx >= holders.length) return null;
+      return holders[idx];
+    }
+
     // letter + placeholder / placeholder + letter
     src = src.replaceAllMapped(
       RegExp('([$letter\'’])(§§E\\d+§§)'),
-      (m) => '${m.group(1)} ${m.group(2)}',
+      (m) {
+        final span = holderSpan(m.group(2)!);
+        if (span != null && edgeIsLetter(span, start: true)) {
+          return m.group(0)!;
+        }
+        return '${m.group(1)} ${m.group(2)}';
+      },
     );
     src = src.replaceAllMapped(
       RegExp('(§§E\\d+§§)([$letter])'),
-      (m) => '${m.group(1)} ${m.group(2)}',
+      (m) {
+        final span = holderSpan(m.group(1)!);
+        if (span != null && edgeIsLetter(span, start: false)) {
+          return m.group(0)!;
+        }
+        return '${m.group(1)} ${m.group(2)}';
+      },
     );
 
     return _expandHolders(src, holders, r'§§E(\d+)§§');
@@ -1002,7 +1055,15 @@ class FormattedText extends StatelessWidget {
     // Dönüştürülemeyen HTML etiketlerini kaldır (metni düz bırakma)
     text = text.replaceAll(RegExp(r'</?[a-zA-Z][^>]*>'), '');
     text = demoteBlockUnderlineMarkup(text);
+    text = text.replaceAllMapped(
+      RegExp(r'(\))(__|\*\*)(?=[^\s*_])'),
+      (m) => '${m.group(1)} ${m.group(2)}',
+    );
     text = _tightenMarkdownMarkers(text);
+    text = text.replaceAllMapped(
+      RegExp(r'(\))(__|\*\*)(?=[^\s*_])'),
+      (m) => '${m.group(1)} ${m.group(2)}',
+    );
     text = _ensureMarkdownExteriorSpaces(text);
     text = _repairSplitBoldLines(text);
     // Sınav metninde otomatik negatif/pozitif renk yok.
@@ -1402,8 +1463,10 @@ class FormattedText extends StatelessWidget {
 
   static String restoreCollapsedBreaks(String input) {
     if (input.isEmpty) return input;
-    var src = mergeSplitInlineDollarMath(
-      input.replaceAll('\r\n', '\n').replaceAll('\r', '\n'),
+    var src = _rejoinInitialAbbreviations(
+      mergeSplitInlineDollarMath(
+        input.replaceAll('\r\n', '\n').replaceAll('\r', '\n'),
+      ),
     );
     final holders = <String>[];
     src = src.replaceAllMapped(
@@ -1645,7 +1708,15 @@ class FormattedText extends StatelessWidget {
         return full;
       },
     );
+    src = _rejoinInitialAbbreviations(src);
     return src.replaceAll(RegExp(r'\n{3,}'), '\n\n').replaceFirst(RegExp(r'^\n+'), '');
+  }
+
+  static String _rejoinInitialAbbreviations(String text) {
+    return text.replaceAllMapped(
+      RegExp(r'\b([A-ZÇĞİÖŞÜÂÎÛ])\.[ \t]*\n[ \t]*([A-ZÇĞİÖŞÜÂÎÛ])\.'),
+      (m) => '${m.group(1)}.${m.group(2)}.',
+    );
   }
 
   /// Google sözel çözüm: italik tırnak + Diğer Seçenekler + A)…E) yapışması.

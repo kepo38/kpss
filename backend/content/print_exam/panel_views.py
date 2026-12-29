@@ -18,10 +18,20 @@ from content.ocr_gemini import gemini_configured
 from .answer_key import compact_answer_key, letter_for
 from .assemble import (
     autofill_question_ids,
+    drop_excluded_subject_ids,
+    drop_questions_used_in_exams,
+    exclude_exam_ids_for_exam,
+    exclude_exam_ids_from_post,
+    included_subjects_for_exam,
+    included_subjects_from_post,
+    prior_exams_for_form,
+    normalize_included_subjects,
     normalize_subject_order,
     replace_questions_preserving_key,
     restore_canonical_a_ids,
     subject_cards,
+    subject_order_for_exam,
+    subject_order_rows,
 )
 from .bank import ensure_ilkokul_curriculum, ilkokul_questions, ilkokul_subjects
 from .booklet import (
@@ -35,6 +45,7 @@ from .cover import resolved_cover
 from .difficulty import mix_report_for_exam, mix_report_for_ids, mix_summary
 from .cover_art import render_back_image, render_cover_image
 from .float_images import floats_by_page
+from .print_dpi import prepare_cover_upload_300dpi, prepare_question_image_300dpi
 from .print_options import print_options_from_post, resolved_print_options
 from .qr import qr_svg
 from .sheets import booklet_sheet_plan, decorate_question_pages
@@ -86,20 +97,61 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
             obj.print_options["include_watermark"] = bool(previous.get("include_watermark"))
         else:
             obj.print_options["include_watermark"] = True
+        prev_order = previous.get("subject_order")
+        if "subject_order" not in request.POST and prev_order:
+            from .assemble import normalize_subject_slugs
+
+            obj.print_options["subject_order"] = normalize_subject_slugs(prev_order)
+        included = included_subjects_from_post(request.POST)
+        if included is None:
+            if "included_subjects" in previous:
+                obj.print_options["included_subjects"] = normalize_included_subjects(
+                    previous.get("included_subjects")
+                )
+            else:
+                obj.print_options["included_subjects"] = included_subjects_for_exam(None)
+        else:
+            obj.print_options["included_subjects"] = included
+        from .assemble import subject_counts_for_exam, subject_counts_from_post
+
+        counts = subject_counts_from_post(request.POST)
+        if counts is None:
+            counts = subject_counts_for_exam(
+                type("Prev", (), {"print_options": previous})()
+            )
+        obj.print_options["subject_counts"] = counts
+        excluded = exclude_exam_ids_from_post(request.POST, obj)
+        if excluded is None:
+            excluded = exclude_exam_ids_for_exam(
+                type("Prev", (), {"print_options": previous, "pk": obj.pk})()
+            )
+        obj.print_options["exclude_exam_ids"] = excluded
+    else:
+        from .assemble import subject_counts_from_post
+
+        counts = subject_counts_from_post(request.POST)
+        excluded = exclude_exam_ids_from_post(request.POST, obj)
+        if counts is not None or excluded is not None:
+            opts = dict(obj.print_options) if isinstance(obj.print_options, dict) else {}
+            if counts is not None:
+                opts["subject_counts"] = counts
+            if excluded is not None:
+                opts["exclude_exam_ids"] = excluded
+            obj.print_options = opts
     obj.public_base_url = (request.POST.get("public_base_url") or "").strip()[:200]
     logo = request.FILES.get("optical_logo")
     if logo:
-        obj.optical_logo = logo
+        obj.optical_logo = prepare_question_image_300dpi(logo, min_px=600)
     elif request.POST.get("clear_optical_logo") == "1":
         obj.optical_logo = None
     front = request.FILES.get("front_cover_image")
     if front:
-        obj.front_cover_image = front
+        obj.front_cover_image = prepare_cover_upload_300dpi(front)
     elif request.POST.get("clear_front_cover_image") == "1":
         obj.front_cover_image = None
     back = request.FILES.get("back_cover_image")
     if back:
-        obj.back_cover_image = back
+        obj.back_cover_image = prepare_cover_upload_300dpi(back)
     elif request.POST.get("clear_back_cover_image") == "1":
         obj.back_cover_image = None
     return obj
@@ -157,9 +209,18 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
                         ),
                     )
                 return redirect("panel_print_exam_edit", exam_id=exam.pk)
-            ids = normalize_subject_order(_parse_ids(request.POST.get("question_ids") or ""))
+            order = subject_order_for_exam(exam)
+            ids = drop_questions_used_in_exams(
+                drop_excluded_subject_ids(
+                    normalize_subject_order(
+                        _parse_ids(request.POST.get("question_ids") or ""), order
+                    ),
+                    included_subjects_for_exam(exam),
+                ),
+                exclude_exam_ids_for_exam(exam),
+            )
             if previous_kind == "B" and not previous_ab:
-                ids = restore_canonical_a_ids(ids, previous_kind)
+                ids = restore_canonical_a_ids(ids, previous_kind, order)
             report = mix_report_for_ids(ids)
             if ids and not report["ok"]:
                 messages.error(request, report["message"])
@@ -210,10 +271,14 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             "selected_ids": selected_ids,
             "posted_id_text": posted_id_text,
             "subjects": subjects,
+            "subject_order": subject_order_rows(exam),
+            "subject_order_value": ",".join(subject_order_for_exam(exam)),
             "subject_cards": subject_cards(
                 exam,
                 list(selected_ids) if request.method == "POST" and posted_ids is not None else None,
             ),
+            "prior_exams": prior_exams_for_form(exam),
+            "exclude_exam_ids": set(exclude_exam_ids_for_exam(exam)),
             "mix_summary": mix_summary(mix),
             "mix_ok": mix["ok"],
             "mix_message": mix["message"],

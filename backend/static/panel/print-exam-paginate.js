@@ -289,6 +289,9 @@
   function run() {
     var sheets = allQuestionSheets();
     if (!sheets.length) return;
+    if (window.PePrintRender && window.PePrintRender.fitOptionRows) {
+      window.PePrintRender.fitOptionRows();
+    }
     var doneEl = document.querySelector(".sheet.q-sheet .q-sheet-done");
     if (doneEl && doneEl.parentNode) doneEl.parentNode.removeChild(doneEl);
 

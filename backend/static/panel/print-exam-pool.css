@@ -202,3 +202,52 @@
 .pe-pool-use:focus-within .pe-pool-use-tip {
   display: block;
 }
+
+.pe-pool-usage {
+  margin: 14px 0 6px;
+}
+
+.pe-pool-usage-total {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.pe-pool-usage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.pe-pool-usage-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface);
+}
+
+.pe-pool-usage-row strong {
+  font-size: 14px;
+}
+
+.pe-pool-usage-row span {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-pool-usage-bar {
+  display: block;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(26, 39, 68, 0.08);
+  overflow: hidden;
+}
+
+.pe-pool-usage-bar i {
+  display: block;
+  height: 100%;
+  background: #c9a227;
+}
