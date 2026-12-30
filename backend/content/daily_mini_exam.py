@@ -130,7 +130,9 @@ def lcg_shuffle(items: list[str], seed: int) -> list[str]:
 
 
 def _published_ids(*, subject_slug: str | None = None, topic_slugs: Iterable[str] | None = None) -> list[str]:
-    qs = Question.objects.filter(is_published=True, topic__is_active=True)
+    qs = Question.objects.filter(
+        is_published=True, topic__is_active=True, topic__subject__content_bank="kpss"
+    )
     if subject_slug:
         qs = qs.filter(topic__subject__slug=subject_slug)
     if topic_slugs is not None:

@@ -58,7 +58,7 @@
     {% endif %}
     <button type="button" id="pe-float-add" title="Aktif A4 sayfasına PNG, JPG veya SVG ekler. Ctrl+V ile de yapıştırılır.">Serbest Görsel Ekle</button>
     <input type="file" id="pe-float-file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" hidden>
-    <button type="button" id="pe-auto-pack" title="Aynı dersteki soruları sütun yüksekliğine göre daha az sayfaya sığdıracak biçimde sıralar; cevap anahtarı korunur.">Sayfa Tasarrufu Sırala</button>
+    {% if exam.is_published %}<span title="Değiştirmek için denemeyi yayından alın.">Sıra kilitli (yayında)</span>{% else %}<button type="button" id="pe-auto-pack" title="Aynı dersteki soruları sütun yüksekliğine göre daha az sayfaya sığdıracak biçimde sıralar; cevap anahtarı korunur.">Sayfa Tasarrufu Sırala</button>{% endif %}
     <button type="button" id="print-booklet">Yazdır / PDF</button>
     <a href="{% url 'panel_print_exam_edit' exam.id %}">Panele dön</a>
   </div>

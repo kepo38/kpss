@@ -13,10 +13,11 @@ from django.views.decorators.http import require_POST
 from content.models import PrintExam, Topic
 from content.ocr_gemini import gemini_configured
 
-from .answer_key import apply_answer_key, compact_answer_key, parse_answer_key
-from .constants import MAX_QUESTIONS
+from .answer_key import apply_answer_key
 from .bank import bank_for_grade, ensure_grade_curriculum, panel_grade
-from .key_upload import key_from_bytes
+from .exam_guard import ORDER_LOCK_MESSAGE, missing_answers, missing_answers_message, order_locked
+from .key_parser import AnswerKeyError
+from .key_upload import key_from_bytes, key_from_text
 from .pdf_ingest import ingest_upload
 from .pdf_pages import MAX_INLINE_PDF
 from .scan_ingest import bulk_scan_uploads
@@ -46,6 +47,9 @@ def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
 
         url = reverse("panel_print_exam_questions")
         back = redirect(f"{url}?sinif=3" if grade == 3 else url)
+    if order_locked(exam):
+        messages.error(request, ORDER_LOCK_MESSAGE)
+        return back
     upload = request.FILES.get("booklet")
     if not upload:
         messages.error(request, "PDF veya sayfa fotoğrafı seçin.")
@@ -101,7 +105,6 @@ def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
 @require_POST
 def panel_print_exam_answer_key(request: HttpRequest, exam_id: int) -> HttpResponse:
     exam = get_object_or_404(PrintExam, pk=exam_id)
-    n = exam.question_count or 0
     key: dict[str, str] = {}
     upload = request.FILES.get("key_file")
     if upload:
@@ -111,15 +114,23 @@ def panel_print_exam_answer_key(request: HttpRequest, exam_id: int) -> HttpRespo
         except Exception as exc:
             messages.error(request, f"Anahtar dosyası okunamadı: {str(exc)[:200]}")
             return redirect("panel_print_exam_edit", exam_id=exam.pk)
-    if not key:
-        key = parse_answer_key(request.POST.get("answer_key_text") or "", n or MAX_QUESTIONS)
+        if not key:
+            messages.error(request, "Anahtar dosyasında cevap bulunamadı; anahtar değişmedi.")
+            return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    else:
+        try:
+            key = key_from_text(request.POST.get("answer_key_text") or "", exam)
+        except AnswerKeyError as exc:
+            messages.error(request, f"Anahtar kaydedilmedi. {exc}")
+            return redirect("panel_print_exam_edit", exam_id=exam.pk)
     if not key:
         messages.error(
             request,
             "Cevap anahtarı boş. ABCD… veya 1-A 2-B yazın, ya da doldurulmuş optik formu yükleyin.",
         )
         return redirect("panel_print_exam_edit", exam_id=exam.pk)
-    apply_answer_key(exam, key)
+    # Kısmi anahtar diğer soruların kayıtlı cevabını silmez.
+    apply_answer_key(exam, {**(exam.answer_key or {}), **key})
     messages.success(
         request,
         f"Cevap anahtarı kaydedildi ({len(key)} soru). Toplu okuma bunu kullanır; soru çözülmez.",
@@ -137,6 +148,10 @@ def panel_print_exam_bulk_scan(request: HttpRequest, exam_id: int) -> HttpRespon
         return redirect("panel_print_exam_edit", exam_id=exam.pk)
     if not (exam.answer_key or {}):
         messages.error(request, "Önce cevap anahtarını yükleyin veya yazın.")
+        return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    missing = missing_answers(exam)
+    if missing:
+        messages.error(request, missing_answers_message(missing))
         return redirect("panel_print_exam_edit", exam_id=exam.pk)
     files = request.FILES.getlist("form_photos")
     if not files:

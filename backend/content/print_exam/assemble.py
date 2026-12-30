@@ -10,6 +10,8 @@ from .bank import ilkokul_questions
 from .booklet import replace_exam_questions
 from .constants import MAX_QUESTIONS, OPTION_SET
 from .difficulty import LEVELS, MEDIUM, target_counts
+from .exam_guard import ANSWERED
+from .key_sync import clean_letter
 from .package_fill import fill_for_exam, trim_for_package
 from .week_lock import filter_questions, package_of, split_ids
 
@@ -338,6 +340,8 @@ def subject_cards(
         if packaged and len(available) > 80:
             kept_ids = {q.public_id for q in selected_by_slug.get(slug) or []}
             pool = sorted(available, key=lambda q: q.public_id not in kept_ids)[:80]
+        # Denemede olup sonradan yayından kalkan soru seçili kalsın.
+        pool = [q for q in selected_by_slug.get(slug) or [] if not q.is_published] + pool
         usage = _usage_exam_ids([question.id for question in pool], current_id)
         for question in pool:
             question.used_exam_ids = usage.get(question.id, "")
@@ -412,7 +416,7 @@ def autofill_question_ids(
             if len(chosen) > target:
                 grouped[slug] = trim_for_package(package, chosen, target)
             else:
-                pool = list(_published_for_slug(slug, blocked))
+                pool = list(_published_for_slug(slug, blocked).filter(**ANSWERED))
                 grouped[slug] = [
                     q.public_id for q in fill_for_exam(exam, package, pool, chosen, target, slug)
                 ]
@@ -422,7 +426,7 @@ def autofill_question_ids(
         seen = set(have)
         if len(have) < target:
             chosen = _questions_by_ids(have)
-            pool = list(_published_for_slug(slug, blocked))
+            pool = list(_published_for_slug(slug, blocked).filter(**ANSWERED))
             while len(have) < target:
                 question = _pick_for_mix(pool, seen, chosen, target)
                 if question is None:
@@ -650,20 +654,12 @@ def ordered_items_for_booklet(exam: PrintExam, kind: str = "A") -> list[PrintExa
 
 def replace_questions_preserving_key(exam: PrintExam, public_ids: list[str]) -> int:
     """Sırayı yeniler; cevap anahtarını soru kimliğine göre taşır."""
-    old_items = list(
-        PrintExamItem.objects.filter(exam=exam).select_related("question")
-    )
-    old_key = dict(exam.answer_key or {})
-    letter_by_pid: dict[str, str] = {}
-    for item in old_items:
-        letter = str(old_key.get(str(item.number)) or item.question.correct_option or "")
-        letter = letter.strip().upper()
-        if letter in OPTION_SET:
-            letter_by_pid[item.question.public_id] = letter
+    had_items = PrintExamItem.objects.filter(exam=exam).exists()
     count = replace_exam_questions(exam, public_ids)
+    carried = dict(exam.answer_key or {}) if had_items else {}
     new_key: dict[str, str] = {}
     for item in PrintExamItem.objects.filter(exam=exam).select_related("question"):
-        letter = letter_by_pid.get(item.question.public_id) or (
+        letter = clean_letter(carried.get(str(item.number))) or (
             item.question.correct_option or ""
         )
         letter = str(letter).strip().upper()

@@ -8,6 +8,7 @@ import types
 import uuid
 
 from django.contrib import messages
+from content.print_exam.exam_guard import refuse_delete
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
@@ -933,6 +934,8 @@ def panel_pending_question_reject(
         submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
         is_published=False,
     )
+    if refuse_delete(request, [question]):
+        return redirect("panel_pending_questions")
     public_id = question.public_id
     # Model.delete görseli de siler; önce açıkça boşalt (orphan media olmasın).
     _discard_question_image(question)
@@ -1609,6 +1612,8 @@ def panel_topic_delete(
     subject = get_object_or_404(Subject, pk=subject_id)
     topic = get_object_or_404(Topic, pk=topic_id, subject=subject)
     name = topic.name
+    if refuse_delete(request, topic.questions.all()):
+        return redirect("panel_subject", subject_id=subject.id)
     q_count = topic.questions.count()
     topic.delete()
     _renumber_topic_sort_orders(subject)
@@ -2433,6 +2438,8 @@ def panel_question_delete(
 ) -> HttpResponse:
     question = get_object_or_404(Question, pk=question_id)
     topic_id = question.topic_id
+    if refuse_delete(request, [question]):
+        return redirect("panel_topic", topic_id=topic_id, tab="questions")
     question.delete()
     messages.success(request, "Soru silindi.")
     return redirect("panel_topic", topic_id=topic_id, tab="questions")
@@ -2591,6 +2598,8 @@ def panel_question_bulk_delete(
         return redirect("panel_topic", topic_id=topic.id, tab="questions")
 
     qs = Question.objects.filter(topic=topic, pk__in=ids)
+    if refuse_delete(request, qs):
+        return redirect("panel_topic", topic_id=topic.id, tab="questions")
     count = qs.count()
     if count:
         qs.delete()

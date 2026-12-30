@@ -67,6 +67,7 @@ def _questions_for(cat: SpecialCategoryDef) -> list[Question]:
         is_published=True,
         topic__is_active=True,
         topic__subject__is_active=True,
+        topic__subject__content_bank="kpss",
     ).select_related("topic", "topic__subject", "scenario")
     if cat.subject_slug:
         qs = qs.filter(topic__subject__slug=cat.subject_slug)

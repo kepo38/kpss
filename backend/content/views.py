@@ -271,6 +271,7 @@ class PublishedQuestionsView(APIView):
         qs = Question.objects.filter(
             is_published=True,
             topic__is_active=True,
+        topic__subject__content_bank=Subject.BANK_KPSS,
         ).select_related("topic", "topic__subject", "scenario")
         ids_raw = (request.query_params.get("ids") or "").strip()
         if ids_raw:
@@ -304,6 +305,7 @@ class SimilarQuestionsView(APIView):
             Question,
             public_id=public_id,
             is_published=True,
+            topic__subject__content_bank=Subject.BANK_KPSS,
             topic__is_active=True,
         )
         try:
@@ -356,6 +358,7 @@ class TestQuestionsView(APIView):
             TopicTest,
             public_id=resolve_catalog_test_id(test_id),
             is_published=True,
+            topic__subject__content_bank=Subject.BANK_KPSS,
             topic__is_active=True,
         )
         questions = order_questions_keeping_scenarios(
@@ -513,6 +516,7 @@ class TestAttemptView(APIView):
             ),
             public_id=resolve_catalog_test_id(test_id),
             is_published=True,
+            topic__subject__content_bank=Subject.BANK_KPSS,
             topic__is_active=True,
         )
         raw_answers = request.data.get("answers")
@@ -606,6 +610,7 @@ class QuestionAttemptView(APIView):
             Question,
             public_id=public_id,
             is_published=True,
+            topic__subject__content_bank=Subject.BANK_KPSS,
             topic__is_active=True,
         )
         test = get_object_or_404(
@@ -648,6 +653,7 @@ class QuestionViewRecordView(APIView):
             Question,
             public_id=public_id,
             is_published=True,
+            topic__subject__content_bank=Subject.BANK_KPSS,
             topic__is_active=True,
         )
         user = get_user_from_request(request)
@@ -729,6 +735,7 @@ class QuestionRatingView(APIView):
             Question,
             public_id=public_id,
             is_published=True,
+        topic__subject__content_bank=Subject.BANK_KPSS,
         )
         return Response(_rating_payload(question, user))
 
@@ -752,6 +759,7 @@ class QuestionRatingView(APIView):
             Question,
             public_id=public_id,
             is_published=True,
+        topic__subject__content_bank=Subject.BANK_KPSS,
         )
         QuestionRating.objects.update_or_create(
             question=question,
@@ -877,6 +885,7 @@ class QuestionErrorReportView(APIView):
             Question,
             public_id=public_id,
             is_published=True,
+        topic__subject__content_bank=Subject.BANK_KPSS,
         )
         report = QuestionErrorReport.objects.filter(
             question=question, user=user
@@ -909,6 +918,7 @@ class QuestionErrorReportView(APIView):
             Question,
             public_id=public_id,
             is_published=True,
+        topic__subject__content_bank=Subject.BANK_KPSS,
         )
         existing = QuestionErrorReport.objects.filter(
             question=question, user=user

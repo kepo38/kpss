@@ -22,7 +22,6 @@ from .bank import (
     ensure_grade_curriculum,
 )
 from .grade3_bank import ILKOKUL3_CURRICULUM
-from .booklet import replace_exam_questions
 from .difficulty import classify_ilkokul_difficulty
 from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
 from .pdf_pages import gemini_blobs
@@ -414,15 +413,9 @@ def save_extracted_questions(
         from .week_lock import filter_questions
 
         added = filter_questions(exam, created)
-        replace_exam_questions(exam, existing + [q.public_id for q in added])
-        key = dict(exam.answer_key or {})
-        offset = len(existing)
-        for i, q in enumerate(added, start=1):
-            if q.correct_option in OPTION_SET:
-                key[str(offset + i)] = q.correct_option
-        if key:
-            exam.answer_key = key
-            exam.save(update_fields=["answer_key", "updated_at"])
+        from .assemble import replace_questions_preserving_key
+
+        replace_questions_preserving_key(exam, existing + [q.public_id for q in added])
     return created
 
 

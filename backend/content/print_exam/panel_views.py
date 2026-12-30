@@ -16,7 +16,16 @@ from django.views.decorators.http import require_POST
 from content.models import PrintExam, PrintExamItem
 from content.ocr_gemini import gemini_configured
 
-from .answer_key import compact_answer_key, letter_for
+from .answer_key import letter_for
+from .exam_guard import (
+    ORDER_LOCK_MESSAGE,
+    hold_locked_order,
+    lock_snapshot,
+    missing_answers,
+    missing_answers_message,
+    order_locked,
+)
+from .key_upload import printed_key_text
 from .assemble import (
     autofill_question_ids,
     drop_excluded_subject_ids,
@@ -215,8 +224,20 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
         previous_kind = previous_opts.get("booklet_kind") or "A"
         previous_ab = bool(previous_opts.get("make_ab_booklets"))
         previous_grade = int(exam.grade or 4) if exam and exam.pk else None
+        snap = lock_snapshot(exam)
         exam = _exam_from_post(request, exam)
-        if previous_grade is not None and (3 if previous_grade == 3 else 4) != (
+        if snap:
+            tried = hold_locked_order(
+                exam, snap, action, _parse_ids(request.POST.get("question_ids") or "")
+            )
+            if exam.title:
+                exam.save()
+                if tried:
+                    messages.error(request, "Diğer ayarlar kaydedildi. " + ORDER_LOCK_MESSAGE)
+                else:
+                    messages.success(request, "Kaydedildi.")
+                return redirect("panel_print_exam_edit", exam_id=exam.pk)
+        elif previous_grade is not None and (3 if previous_grade == 3 else 4) != (
             3 if int(exam.grade or 4) == 3 else 4
         ):
             opts = dict(exam.print_options) if isinstance(exam.print_options, dict) else {}
@@ -346,10 +367,7 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             "print_options": resolved_print_options(exam),
             "scan_url": parent_scan_url(exam, request) if exam and exam.pk else "",
             "scans": exam.scans.all()[:40] if exam and exam.pk else [],
-            "answer_key_text": compact_answer_key(
-                exam.answer_key if exam and exam.pk else {},
-                exam.question_count if exam and exam.pk else 0,
-            ),
+            "answer_key_text": printed_key_text(exam) if exam and exam.pk else "",
             "gemini_ok": gemini_configured(),
             "max_questions": MAX_QUESTIONS,
             "topics": [t for s in subjects for t in s.topics.all() if t.is_active],
@@ -364,6 +382,8 @@ def panel_print_exam_booklet(request: HttpRequest, exam_id: int) -> HttpResponse
     exam = get_object_or_404(PrintExam, pk=exam_id)
     options = resolved_print_options(exam)
     delivery_mode = apply_delivery_mode(request.GET.get("teslim") or "", options)
+    if order_locked(exam):
+        options["auto_pack"] = False
     kind = (request.GET.get("kitapcik") or "A").strip().upper()
     if not options.get("make_ab_booklets") or kind != "B":
         kind = "A"
@@ -554,13 +574,17 @@ def panel_print_exam_publish(request: HttpRequest, exam_id: int) -> HttpResponse
             "Otomatik doldurma bu soruları çıkarır.",
         )
         return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    missing = missing_answers(exam)
+    if missing:
+        messages.error(request, "Deneme yayınlanmadı. " + missing_answers_message(missing))
+        return redirect("panel_print_exam_edit", exam_id=exam.pk)
     report = mix_report_for_exam(exam)
     if not report["ok"]:
         messages.error(request, report["message"].replace("Deneme kaydedilmedi. ", "Deneme yayınlanmadı. "))
         return redirect("panel_print_exam_edit", exam_id=exam.pk)
     exam.is_published = True
     exam.save(update_fields=["is_published", "updated_at"])
-    messages.success(request, "Yayında — veli karekodu çalışır.")
+    messages.success(request, "Yayında — veli karekodu çalışır. Soru sırası kilitlendi.")
     return redirect("panel_print_exam_edit", exam_id=exam.pk)
 
 

@@ -2,43 +2,19 @@
 
 from __future__ import annotations
 
-import re
-
 from PIL import Image
 
 from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
+from .key_parser import AnswerKeyError, read_answer_key
 from .omr import read_optical_form
-
-_PAIR_RE = re.compile(
-    r"(?:^|[^\d])(\d{1,3})\s*[-.:)\t ,;/]*\s*([A-Da-d])\b",
-    re.MULTILINE,
-)
 
 
 def parse_answer_key(raw: str, question_count: int = MAX_QUESTIONS) -> dict[str, str]:
     """ABCD…, 1-A 2-B, 1. A, CSV. Tire = boş. Soruyu çözmez."""
-    text = (raw or "").strip()
-    if not text:
+    try:
+        return read_answer_key(raw, question_count, strict=False)[0]
+    except AnswerKeyError:
         return {}
-    limit = max(1, min(int(question_count or MAX_QUESTIONS), MAX_QUESTIONS))
-    pairs = _PAIR_RE.findall(text)
-    if pairs:
-        out: dict[str, str] = {}
-        for num, letter in pairs:
-            n = int(num)
-            if 1 <= n <= limit:
-                out[str(n)] = letter.upper()
-        if out:
-            return out
-    compact = re.sub(r"[^A-Da-d\-]", "", text)
-    if not compact:
-        return {}
-    out = {}
-    for i, ch in enumerate(compact[:limit], start=1):
-        if ch == "-":
-            continue
-        out[str(i)] = ch.upper()
-    return out
 
 
 def compact_answer_key(key: dict | None, question_count: int) -> str:
@@ -81,7 +57,7 @@ def letter_for(exam, number: int, fallback: str = "") -> str:
 
 
 def apply_answer_key(exam, key: dict[str, str]) -> dict[str, str]:
-    """Anahtarı denemeye yazar; kitapçık sorularındaki doğru şıkkı da hizalar."""
+    """Anahtarı denemeye yazar; havuzda yalnızca cevabı boş soruları doldurur."""
     clean = {
         str(n): letter
         for n, letter in (key or {}).items()
@@ -92,7 +68,7 @@ def apply_answer_key(exam, key: dict[str, str]) -> dict[str, str]:
     items = exam.items.select_related("question")
     for item in items:
         letter = clean.get(str(item.number), "")
-        if letter and item.question.correct_option != letter:
+        if letter and (item.question.correct_option or "").strip().upper() not in OPTION_SET:
             item.question.correct_option = letter
             item.question.save(update_fields=["correct_option"])
     return clean

@@ -5,10 +5,11 @@ from __future__ import annotations
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from content.models import PrintExam, PrintExamItem, PrintExamScan
+from content.models import PrintExam, PrintExamItem
 from content.svg_sanitize import sanitize_figure_svg
 
 from .grading import grade_print_exam, solution_media_urls
+from .karne_access import karne_key, scan_for_key
 from .scan_ingest import scan_from_upload
 
 
@@ -37,7 +38,7 @@ def parent_scan(request: HttpRequest, token: str) -> HttpResponse:
                 return redirect(
                     "print_exam_parent_karne",
                     token=exam.public_token,
-                    scan_id=scan.pk,
+                    scan_key=karne_key(scan),
                 )
     return render(
         request,
@@ -49,36 +50,37 @@ def parent_scan(request: HttpRequest, token: str) -> HttpResponse:
     )
 
 
-def parent_karne(request: HttpRequest, token: str, scan_id: int) -> HttpResponse:
+def parent_karne(request: HttpRequest, token: str, scan_key: str) -> HttpResponse:
     exam = _published_exam(token)
-    scan = get_object_or_404(PrintExamScan, pk=scan_id, exam=exam)
+    scan = scan_for_key(exam, scan_key)
     report = scan.topic_report or grade_print_exam(
         exam, scan.answers or {}, booklet_kind=scan.booklet_kind or "A"
     )
     return render(
         request,
         "print_exam/karne.html",
-        {"exam": exam, "scan": scan, "report": report},
+        {"exam": exam, "scan": scan, "scan_key": scan_key, "report": report},
     )
 
 
 def parent_solution(
-    request: HttpRequest, token: str, scan_id: int, number: int
+    request: HttpRequest, token: str, scan_key: str, number: int
 ) -> HttpResponse:
     exam = _published_exam(token)
-    scan = get_object_or_404(PrintExamScan, pk=scan_id, exam=exam)
+    scan = scan_for_key(exam, scan_key)
     report = scan.topic_report or {}
     qrow = next(
         (row for row in report.get("questions") or [] if row.get("number") == number),
         None,
     )
     lookup_no = (qrow or {}).get("item_number") or number
+    pid = (qrow or {}).get("public_id")
     item = get_object_or_404(
         PrintExamItem.objects.select_related(
             "question", "question__topic", "question__topic__subject"
         ),
         exam=exam,
-        number=lookup_no,
+        **({"question__public_id": pid} if pid else {"number": lookup_no}),
     )
     q = item.question
     report = scan.topic_report or {}
@@ -93,6 +95,7 @@ def parent_solution(
         {
             "exam": exam,
             "scan": scan,
+            "scan_key": scan_key,
             "item": item,
             "question": q,
             "qrow": qrow,

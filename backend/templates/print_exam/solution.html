@@ -13,7 +13,7 @@
 <body>
   <main class="wrap">
     <p class="hint">
-      <a href="{% url 'print_exam_parent_karne' exam.public_token scan.id %}">← Karneye dön</a>
+      <a href="{% url 'print_exam_parent_karne' exam.public_token scan_key %}">← Karneye dön</a>
       · {{ question.topic.subject.name }} / {{ question.topic.name }}
     </p>
     <h1>Soru {{ item.number }} çözümü</h1>

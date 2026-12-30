@@ -342,6 +342,7 @@ class PrintExamFlowTests(TestCase):
         self.assertEqual(nudged.json()["dy_mm"], 2)
         book_n = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/baski/")
         self.assertContains(book_n, 'data-nudge="2')
+        PrintExam.objects.filter(pk=exam.pk).update(is_published=False)
         swapped = self.client.post(
             f"/panel/fiziki-deneme/{exam.pk}/soru-yerlesim/",
             data='{"action":"swap","booklet_kind":"A","public_id":"pe_q1","target_id":"pe_q2"}',
@@ -358,6 +359,7 @@ class PrintExamFlowTests(TestCase):
             data='{"action":"swap","booklet_kind":"A","public_id":"pe_q2","target_id":"pe_q1"}',
             content_type="application/json",
         )
+        PrintExam.objects.filter(pk=exam.pk).update(is_published=True)
         self.assertContains(book, f"/panel/fiziki-deneme/{exam.pk}/kapak/")
         cover_img = self.client.get(f"/panel/fiziki-deneme/{exam.pk}/kapak/")
         self.assertEqual(cover_img.status_code, 200)
@@ -428,8 +430,7 @@ class PrintExamFlowTests(TestCase):
         self.assertContains(follow, "Net")
         self.q2.solution = "Toplama adımı"
         self.q2.save(update_fields=["solution"])
-        scan = PrintExamScan.objects.get(exam=exam)
-        sol = self.client.get(f"/optik/tokentoken12/karne/{scan.pk}/cozum/2/")
+        sol = self.client.get(f"{post['Location']}cozum/2/")
         self.assertEqual(sol.status_code, 200)
         self.assertContains(sol, "Toplama adımı")
 
@@ -446,7 +447,8 @@ class PrintExamFlowTests(TestCase):
         self.assertNotContains(printed, "ZİRVEYOL")
         self.assertNotContains(printed, "ZirveYol")
         self.assertNotContains(printed, "Soru iki")
-        self.assertNotContains(printed, "Doğru cevap")
+        # Cevap yalnızca çözüm kartında; soru gövdesinde yok.
+        self.assertNotIn("Doğru cevap", printed.content.decode().split("q-sol-preview")[0])
         edit = self.client.get(f"/panel/fiziki-deneme/soru/{self.q1.pk}/")
         self.assertContains(edit, "Baskı önizleme")
         self.assertContains(edit, f"/panel/fiziki-deneme/soru/{self.q1.pk}/baski/")

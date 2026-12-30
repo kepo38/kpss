@@ -84,7 +84,7 @@
                 {% if q.outcome == "wrong" %}Yanlış ({{ q.given }} → {{ q.correct }}){% else %}Boş{% endif %}
               </span>
             </div>
-            <a class="sol-link" href="{% url 'print_exam_parent_solution' exam.public_token scan.id q.number %}">Çözümü aç</a>
+            <a class="sol-link" href="{% url 'print_exam_parent_solution' exam.public_token scan_key q.number %}">Çözümü aç</a>
           </div>
           {% endif %}
         {% empty %}

@@ -153,7 +153,7 @@ def build_outcome_xlsx(exam, rows: list[dict]) -> bytes:
 
 def pending_order_kinds(exam) -> list[str]:
     """Önizleme açılınca sırası hâlâ değişebilecek kitapçıklar."""
-    if not resolved_print_options(exam).get("auto_pack"):
+    if exam.is_published or not resolved_print_options(exam).get("auto_pack"):
         return []
     pending = []
     for kind in booklet_kinds(exam):

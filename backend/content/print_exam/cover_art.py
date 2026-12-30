@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from content.models import PrintExam
 
+from .back_banner import clear_old_banner, draw_back_banner
 from .cover import COVER_ART_MINUTES, cover_overlay_state
 from .print_dpi import (
     PRINT_DPI,
@@ -23,14 +24,9 @@ COVER_ART_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "print-exam-cove
 BACK_ART_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "print-exam-back.jpg"
 LOGO_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "zirveyol-logo.png"
 _BACK_BANNER_BOX = (108, 116, 734, 242)
-_BACK_BANNER_SHIFT = 36
 _BACK_BASE_W = 864.0
 _BACK_BASE_H = 1152.0
-_BACK_TITLE_BOX = (200, 112, 666, 146)
-_BACK_TITLE_TEXT_BOX = (200, 110, 666, 136)
-_BACK_TITLE_NAVY = (14, 41, 71)
 _BACK_COPY_BOX = (228, 948, 634, 988)
-_BACK_BRAND_TITLE = "ZİRVEYOL İLKOKUL"
 _BACK_COPY_LINES = (
     "Bu eserin tüm hakları ZirveYol İlkokul'a aittir.",
     "Kısmen de olsa çoğaltılamaz, izinsiz paylaşılamaz.",
@@ -485,17 +481,7 @@ def _relabel_back_brand(im: Image.Image) -> None:
     """Arka kapak şeridi ve telif satırındaki kurum adını ZirveYol yapar."""
     sy = _back_scale(im)[1]
     draw = ImageDraw.Draw(im)
-    title = _back_scaled_box(im, _BACK_TITLE_BOX)
-    draw.rectangle(title, fill=_BACK_TITLE_NAVY)
-    _fit_centered_text(
-        draw,
-        _BACK_BRAND_TITLE,
-        _back_scaled_box(im, _BACK_TITLE_TEXT_BOX),
-        (255, 255, 255),
-        ("ariblk.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"),
-        max(20, int(round(30 * sy))),
-        max(14, int(round(18 * sy))),
-    )
+    draw_back_banner(im)
     copy_box = _back_scaled_box(im, _BACK_COPY_BOX)
     draw.rectangle(copy_box, fill=(255, 255, 255))
     mid = (copy_box[1] + copy_box[3]) // 2
@@ -535,10 +521,8 @@ def render_back_image(exam: PrintExam | None = None) -> tuple[bytes, str]:
                 px[x, y] = (255, 255, 255)
             else:
                 px[x, y] = sp[300, y]
-    left, top, right, bottom = _BACK_BANNER_BOX
-    banner = im.crop(_BACK_BANNER_BOX)
-    im.paste(Image.new("RGB", (right - left, bottom - top), (255, 255, 255)), (left, top))
-    im.paste(banner, (left, top - _BACK_BANNER_SHIFT))
+    left, _top, right, _bottom = _BACK_BANNER_BOX
+    clear_old_banner(im, _BACK_BANNER_BOX)
     op = src.load()
     dp = im.load()
     for y in range(0, 250):

@@ -9,6 +9,8 @@ import socket
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.db import transaction
+from django.db.models import Q
 
 from content.map_question_renderer import render_map_question
 from content.models import PrintExam, PrintExamItem, Question, Subject
@@ -16,6 +18,7 @@ from content.svg_sanitize import sanitize_figure_svg
 
 from .bank import bank_for_grade
 from .constants import OPTIONS, TOKEN_LENGTH
+from .key_sync import letters_by_question, remap_key
 from .omr_form import optical_form_svg
 
 
@@ -78,8 +81,9 @@ def parent_scan_url(exam: PrintExam, request=None) -> str:
     return path
 
 
+@transaction.atomic
 def replace_exam_questions(exam: PrintExam, public_ids: list[str]) -> int:
-    """Soru sırasını 1…n yeniden numaralandır. Mükerrer id atlanır."""
+    """Soru sırasını 1…n yeniden numaralandır. Mükerrer id atlanır, anahtar soruyu izler."""
     seen: set[str] = set()
     ordered: list[str] = []
     for pid in public_ids:
@@ -88,11 +92,15 @@ def replace_exam_questions(exam: PrintExam, public_ids: list[str]) -> int:
             continue
         seen.add(pid)
         ordered.append(pid)
+    old_items = list(PrintExamItem.objects.filter(exam=exam))
+    previous_added = {item.question_id: item.added_at for item in old_items}
+    carried = letters_by_question(exam, old_items)
+    # Denemedeki soru sonradan yayından kalksa da yerinde kalır.
     by_id = {
         q.public_id: q
         for q in Question.objects.filter(
+            Q(is_published=True) | Q(pk__in=list(previous_added)),
             public_id__in=ordered,
-            is_published=True,
             topic__subject__content_bank=bank_for_grade(exam.grade),
         )
     }
@@ -100,10 +108,6 @@ def replace_exam_questions(exam: PrintExam, public_ids: list[str]) -> int:
 
     if package_of(exam):
         by_id = {q.public_id: q for q in filter_questions(exam, by_id.values())}
-    previous_added = {
-        item.question_id: item.added_at
-        for item in PrintExamItem.objects.filter(exam=exam)
-    }
     PrintExamItem.objects.filter(exam=exam).delete()
     n = 0
     for pid in ordered:
@@ -115,6 +119,7 @@ def replace_exam_questions(exam: PrintExam, public_ids: list[str]) -> int:
         kept = previous_added.get(q.id)
         if kept is not None:
             PrintExamItem.objects.filter(pk=item.pk).update(added_at=kept)
+    remap_key(exam, carried, bool(old_items))
     return n
 
 

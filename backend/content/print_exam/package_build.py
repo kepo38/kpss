@@ -85,7 +85,9 @@ def preview_plan(plan: dict) -> dict:
     """Kaydetmeden her fasikülün sorularını ve ders bazında eksiği hesaplar."""
     group = unique_group(plan["group"])
     pools: dict[str, list] = {}
-    for q in ilkokul_questions(plan["grade"]).filter(is_published=True).order_by("id"):
+    from .exam_guard import ANSWERED
+
+    for q in ilkokul_questions(plan["grade"]).filter(is_published=True, **ANSWERED).order_by("id"):
         pools.setdefault(q.topic.subject.slug, []).append(q)
     used: set[str] = set()
     rows = []

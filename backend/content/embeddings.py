@@ -161,7 +161,11 @@ def similar_questions(
         return []
 
     base_qs = (
-        Question.objects.filter(is_published=True, topic__is_active=True)
+        Question.objects.filter(
+            is_published=True,
+            topic__is_active=True,
+            topic__subject__content_bank=question.topic.subject.content_bank,
+        )
         .exclude(pk=question.pk)
         .exclude(embedding=[])
         .select_related("topic", "topic__subject", "scenario")

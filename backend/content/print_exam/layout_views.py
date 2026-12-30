@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 from content.models import PrintExam
 
 from .assemble import booklet_public_ids
+from .exam_guard import ensure_order_open
 from .layout import (
     reorder_question,
     set_image_box,
@@ -49,6 +50,8 @@ def panel_print_exam_question_layout(request: HttpRequest, exam_id: int) -> Json
     action = str(data.get("action") or "").strip()
     public_id = str(data.get("public_id") or "").strip()
     try:
+        if action in {"auto_pack", "swap", "move", "place"}:
+            ensure_order_open(exam)
         if action == "nudge":
             mm = set_nudge(exam, kind, public_id, data.get("dy_mm"))
             return JsonResponse({"ok": True, "dy_mm": mm, "reload": False})

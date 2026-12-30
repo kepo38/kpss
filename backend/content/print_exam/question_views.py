@@ -34,7 +34,8 @@ from .bank import (
     panel_grade,
     subtopics_for_topic_slug,
 )
-from .booklet import question_print_row, replace_exam_questions
+from .booklet import question_print_row
+from .exam_guard import ORDER_LOCK_MESSAGE, order_locked, subject_move_block, usage_block_message
 from .constants import MAX_QUESTIONS, OPTIONS
 from .figure_views import figure_preview_uri
 from .skill_tag import apply_skill_tag_post, pool_skill_filter, skill_tag_checked
@@ -437,6 +438,8 @@ def panel_print_exam_question_edit(
             messages.error(request, "İlkokul dersi seçin.")
         elif topic is None:
             messages.error(request, "Müfredat konusu seçin.")
+        elif question and (moved := subject_move_block([question], topic.subject_id)):
+            messages.error(request, moved)
         elif not stem and not stem_below:
             messages.error(request, "Soru metni gerekli.")
         elif request.FILES.get("image") and _raster_image_error(request.FILES.get("image")):
@@ -463,6 +466,9 @@ def panel_print_exam_question_edit(
                 if exam and not PrintExamItem.objects.filter(exam=exam, question=obj).exists():
                     from .week_lock import lock_message, question_allowed
 
+                    if order_locked(exam):
+                        messages.error(request, "Soru kaydedildi. " + ORDER_LOCK_MESSAGE)
+                        return redirect("panel_print_exam_question_edit", question_id=obj.pk)
                     if not question_allowed(exam, obj):
                         messages.error(request, "Soru kaydedildi. " + lock_message(exam, 1))
                         return redirect("panel_print_exam_question_edit", question_id=obj.pk)
@@ -478,7 +484,7 @@ def panel_print_exam_question_edit(
                         .values_list("question__public_id", flat=True)
                     )
                     ids.append(obj.public_id)
-                    replace_exam_questions(
+                    replace_questions_preserving_key(
                         exam,
                         normalize_subject_order(ids, subject_order_for_exam(exam)),
                     )
@@ -597,6 +603,9 @@ def panel_print_exam_question_add_to_exam(
         return redirect("panel_print_exam_question_edit", question_id=question.pk)
     if PrintExamItem.objects.filter(exam=exam, question=question).exists():
         messages.success(request, f"Bu soru zaten «{exam.title}» kitapçığında.")
+        return redirect("panel_print_exam_question_edit", question_id=question.pk)
+    if order_locked(exam):
+        messages.error(request, ORDER_LOCK_MESSAGE)
         return redirect("panel_print_exam_question_edit", question_id=question.pk)
     if exam.items.count() >= MAX_QUESTIONS:
         messages.error(request, f"«{exam.title}» en fazla {MAX_QUESTIONS} soru alır.")
@@ -801,6 +810,10 @@ def panel_print_exam_question_delete(request: HttpRequest, question_id: int) -> 
         topic__subject__content_bank__in=Subject.ILKOKUL_BANKS,
     )
     grade = grade_for_bank(question.topic.subject.content_bank)
+    blocked = usage_block_message([question])
+    if blocked:
+        messages.error(request, blocked)
+        return _pool_redirect(grade=grade)
     question.delete()
     messages.success(request, "Soru silindi.")
     return _pool_redirect(grade=grade)
@@ -856,6 +869,10 @@ def panel_print_exam_topic_edit(request: HttpRequest, topic_id: int) -> HttpResp
         return _pool_redirect(
             topic.subject_id, "konu", grade_for_bank(topic.subject.content_bank)
         )
+    moved = subject_move_block(topic.questions.all(), subject.pk)
+    if moved:
+        messages.error(request, moved)
+        return _pool_redirect(topic.subject_id, "konu", grade_for_bank(topic.subject.content_bank))
     topic.name = name
     topic.subject = subject
     topic.is_active = True
@@ -872,6 +889,10 @@ def panel_print_exam_topic_delete(request: HttpRequest, topic_id: int) -> HttpRe
     name = topic.name
     subject_id = topic.subject_id
     n = topic.questions.count()
+    blocked = usage_block_message(topic.questions.all())
+    if blocked:
+        messages.error(request, blocked)
+        return _pool_redirect(subject_id, "konu", grade_for_bank(topic.subject.content_bank))
     topic.questions.all().delete()
     if topic.slug in ilkokul_seed_topic_slugs():
         topic.is_active = False

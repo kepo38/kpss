@@ -39,6 +39,7 @@ def quality_question_qs(**filters):
         is_published=True,
         difficulty=Question.DIFFICULTY_MEDIUM,
         attempt_count__gte=Question.DIFFICULTY_MIN_ATTEMPTS,
+        topic__subject__content_bank="kpss",
         **filters,
     )
 

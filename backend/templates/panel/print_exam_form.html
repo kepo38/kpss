@@ -259,7 +259,7 @@
   <h2 style="font-size:1.15rem;">Cevap anahtarı</h2>
   <p class="hint">
     Ayrı dosya veya metin. Toplu okuma <strong>bu anahtarla</strong> karşılaştırır; modeli soruyu çözdürmez.
-    Örnek: <code>ABCDABCD</code> veya <code>1-A 2-B 3-C</code>. Doldurulmuş optik form fotoğrafı da olur.
+    Örnek: <code>ABCDABCD</code> veya <code>1-A 2-B 3-C</code>. Doldurulmuş optik form fotoğrafı da olur. Sıra A kitapçığına göredir; havuzdaki mevcut cevaplar değişmez.
   </p>
   <form method="post" action="{% url 'panel_print_exam_answer_key' exam.id %}" enctype="multipart/form-data"
     class="form" style="margin-top:8px;">
@@ -289,7 +289,7 @@
 
 <section style="margin-top:28px;">
   <h2 style="font-size:1.15rem;">Yayın ve karekod</h2>
-  <p class="hint">Yayında değilken veli linki 404 döner.</p>
+  <p class="hint">Yayında değilken veli linki 404 döner. Yayındayken soru sırası ve seçimi kilitlidir.</p>
   {% if scan_url %}
   <p>Veli adresi: <code>{{ scan_url }}</code></p>
   {% endif %}

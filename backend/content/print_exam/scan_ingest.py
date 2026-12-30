@@ -10,6 +10,7 @@ from PIL import Image, UnidentifiedImageError
 from content.models import PrintExam, PrintExamScan
 
 from .booklet import subject_groups_for_exam
+from .exam_guard import missing_answers
 from .grading import grade_print_exam
 from .omr import read_optical_form
 from .print_options import resolved_print_options
@@ -74,6 +75,8 @@ def save_scan(
 
 
 def scan_from_upload(exam: PrintExam, upload, *, student_name: str = "") -> PrintExamScan:
+    if missing_answers(exam):
+        raise ValueError("Bu denemenin cevap anahtarı henüz tamamlanmadı. Lütfen daha sonra deneyin.")
     try:
         upload.seek(0)
         image = Image.open(upload)
