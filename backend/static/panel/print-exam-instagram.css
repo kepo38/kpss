@@ -1,0 +1,33 @@
+/* Soru sayfası alt bilgisindeki Instagram rozeti. */
+.q-sheet-insta {
+  justify-self: start;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
+  box-sizing: border-box;
+  height: 5.2mm;
+  padding: 0 3mm 0 0.6mm;
+  border: 0.6pt solid #c4a35a;
+  border-radius: 2.6mm;
+  background: linear-gradient(100deg, #1c1447 0%, #2c2468 60%, #3d3384 100%);
+  color: #fff;
+  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  font-size: 8pt;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.q-sheet-insta img {
+  display: block;
+  width: 3.9mm;
+  height: 3.9mm;
+  pointer-events: none;
+}
+.q-sheet-insta-at {
+  color: #e3c57c;
+  font-weight: 700;
+}

@@ -154,6 +154,7 @@ def panel_print_exam_delivery_solutions(request: HttpRequest, exam_id: int) -> H
             "kind": kind,
             "kinds": booklet_kinds(exam),
             "sections": sections,
+            "total": len(answers),
             "file_name": delivery_name(exam),
         },
     )

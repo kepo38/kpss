@@ -21,14 +21,25 @@ from .print_dpi import (
 
 COVER_ART_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "print-exam-cover.jpg"
 BACK_ART_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "print-exam-back.jpg"
-LOGO_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "maarif-hoca-logo.png"
+LOGO_PATH = Path(settings.BASE_DIR) / "static" / "panel" / "zirveyol-logo.png"
 _BACK_BANNER_BOX = (108, 116, 734, 242)
 _BACK_BANNER_SHIFT = 36
+_BACK_BASE_W = 864.0
+_BACK_BASE_H = 1152.0
+_BACK_TITLE_BOX = (200, 112, 666, 146)
+_BACK_TITLE_TEXT_BOX = (200, 110, 666, 136)
+_BACK_TITLE_NAVY = (14, 41, 71)
+_BACK_COPY_BOX = (228, 948, 634, 988)
+_BACK_BRAND_TITLE = "ZİRVEYOL İLKOKUL"
+_BACK_COPY_LINES = (
+    "Bu eserin tüm hakları ZirveYol İlkokul'a aittir.",
+    "Kısmen de olsa çoğaltılamaz, izinsiz paylaşılamaz.",
+)
 _COVER_BASE_W = 843.0
 _COVER_BASE_H = 1184.0
-_LOGO_CLEAR_BOX = (320, 0, 525, 67)
-_LOGO_HEIGHT = 56
-_LOGO_TOP = 6
+_LOGO_CLEAR_BOX = (320, 0, 525, 71)
+_LOGO_HEIGHT = 64
+_LOGO_TOP = 3
 _LOGO_CENTER_X = 421
 
 # Afişteki A harfinin kutusu ve punto merkezi (843×1184 tabanında; yüksek çözünürlükte ölçeklenir).
@@ -260,7 +271,7 @@ def _draw_subject_counts(im: Image.Image, exam: PrintExam | None) -> None:
 
 
 def _logo_image() -> Image.Image:
-    """Beyaz zemini silinmiş Maarif Hoca Akademi logosu."""
+    """Beyaz zemini silinmiş ZirveYol İlkokul logosu."""
     with Image.open(LOGO_PATH) as source:
         logo = source.convert("RGBA")
     px = logo.load()
@@ -278,7 +289,7 @@ def _logo_image() -> Image.Image:
 
 
 def _stamp_front_logo(im: Image.Image) -> None:
-    """Üst ortadaki afiş logosunu temizleyip net Maarif Hoca Akademi logosunu basar."""
+    """Üst ortadaki afiş logosunu temizleyip net ZirveYol İlkokul logosunu basar."""
     sx, sy = _scale(im)
     left, top, right, bottom = _scaled_box(im, _LOGO_CLEAR_BOX)
     im.paste(Image.new("RGB", (right - left, bottom - top), (255, 255, 255)), (left, top))
@@ -426,6 +437,89 @@ def _draw_back_grade(im: Image.Image, exam: PrintExam | None) -> None:
     draw.line((right + rule_near, rule_y, right + rule_far, rule_y), fill=(196, 163, 90), width=outer_w)
 
 
+def _back_scale(im: Image.Image) -> tuple[float, float]:
+    return im.size[0] / _BACK_BASE_W, im.size[1] / _BACK_BASE_H
+
+
+def _back_scaled_box(im: Image.Image, box: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    sx, sy = _back_scale(im)
+    return (
+        int(round(box[0] * sx)),
+        int(round(box[1] * sy)),
+        int(round(box[2] * sx)),
+        int(round(box[3] * sy)),
+    )
+
+
+def _fit_centered_text(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    box: tuple[int, int, int, int],
+    fill: tuple[int, int, int],
+    names: tuple[str, ...],
+    hi: int,
+    lo: int,
+) -> None:
+    left, top, right, bottom = box
+    max_w = max(1, right - left - 8)
+    max_h = max(1, bottom - top - 4)
+    chosen = None
+    for size in range(hi, lo, -1):
+        font = _font(names, size)
+        ink = draw.textbbox((0, 0), text, font=font)
+        width, height = ink[2] - ink[0], ink[3] - ink[1]
+        if width <= max_w and height <= max_h:
+            chosen = (font, ink, width, height)
+            break
+    if chosen is None:
+        font = _font(names, max(lo, 10))
+        ink = draw.textbbox((0, 0), text, font=font)
+        chosen = (font, ink, ink[2] - ink[0], ink[3] - ink[1])
+    font, ink, width, height = chosen
+    x = (left + right) / 2 - width / 2 - ink[0]
+    y = (top + bottom) / 2 - height / 2 - ink[1]
+    draw.text((x, y), text, font=font, fill=fill)
+
+
+def _relabel_back_brand(im: Image.Image) -> None:
+    """Arka kapak şeridi ve telif satırındaki kurum adını ZirveYol yapar."""
+    sy = _back_scale(im)[1]
+    draw = ImageDraw.Draw(im)
+    title = _back_scaled_box(im, _BACK_TITLE_BOX)
+    draw.rectangle(title, fill=_BACK_TITLE_NAVY)
+    _fit_centered_text(
+        draw,
+        _BACK_BRAND_TITLE,
+        _back_scaled_box(im, _BACK_TITLE_TEXT_BOX),
+        (255, 255, 255),
+        ("ariblk.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"),
+        max(20, int(round(30 * sy))),
+        max(14, int(round(18 * sy))),
+    )
+    copy_box = _back_scaled_box(im, _BACK_COPY_BOX)
+    draw.rectangle(copy_box, fill=(255, 255, 255))
+    mid = (copy_box[1] + copy_box[3]) // 2
+    line_h = max(12, int(round(16 * sy)))
+    _fit_centered_text(
+        draw,
+        _BACK_COPY_LINES[0],
+        (copy_box[0], copy_box[1], copy_box[2], mid),
+        (32, 36, 40),
+        ("arial.ttf", "DejaVuSans.ttf"),
+        line_h,
+        max(9, int(round(11 * sy))),
+    )
+    _fit_centered_text(
+        draw,
+        _BACK_COPY_LINES[1],
+        (copy_box[0], mid, copy_box[2], copy_box[3]),
+        (32, 36, 40),
+        ("arial.ttf", "DejaVuSans.ttf"),
+        line_h,
+        max(9, int(round(11 * sy))),
+    )
+
+
 def render_back_image(exam: PrintExam | None = None) -> tuple[bytes, str]:
     """Arka kapakta yuvarlak logolar kalkar, şerit yukarı alınır, sınıf üst ortaya 300 DPI basılır."""
     src = Image.open(BACK_ART_PATH).convert("RGB")
@@ -453,6 +547,7 @@ def render_back_image(exam: PrintExam | None = None) -> tuple[bytes, str]:
     _erase_back_grade_badge(im)
     src.close()
     im = upscale_cover_canvas(im)
+    _relabel_back_brand(im)
     _draw_back_grade(im, exam)
     return save_cover_jpeg_300dpi(im), "image/jpeg"
 

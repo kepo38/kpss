@@ -1,0 +1,64 @@
+/* Yeni nesil / beceri temelli etiketi. */
+.pe-skill-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 14px;
+}
+.pe-skill-field label.checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+.pe-skill-field label.checkbox input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #14a3b8;
+  cursor: pointer;
+}
+.pe-skill-field .hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pe-pool-when {
+  flex-wrap: wrap;
+}
+.pe-skill-toggle {
+  font-family: inherit;
+  line-height: inherit;
+  background: transparent;
+  color: var(--muted);
+  border: 1px dashed var(--border-soft, #888);
+  cursor: pointer;
+}
+.pe-skill-toggle::before {
+  content: "+ ";
+}
+.pe-skill-toggle:hover {
+  color: inherit;
+  border-color: #14a3b8;
+}
+.pe-skill-toggle[aria-pressed="true"] {
+  color: #fff;
+  background: #0e7c8c;
+  border: 1px solid #0e7c8c;
+}
+.pe-skill-toggle[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+.pe-skill-toggle:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

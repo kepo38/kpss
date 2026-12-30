@@ -1,6 +1,6 @@
 (function () {
-  function richBlocksHtml(raw) {
-    var render = window.KpssMathRender && window.KpssMathRender.examDocumentHtml;
+  function richBlocksHtml(raw, renderer) {
+    var render = renderer || (window.KpssMathRender && window.KpssMathRender.examDocumentHtml);
     if (!render) return null;
     var src = String(raw || "")
       .replace(/\s*<!--optcols:[^>]*-->\s*/g, "\n")
@@ -36,14 +36,23 @@
     return parts.join("");
   }
 
+  function optionBlocksHtml(raw) {
+    var R = window.KpssMathRender;
+    if (!R || !window.PeOptionRender) return richBlocksHtml(raw);
+    return richBlocksHtml(raw, function (chunk) {
+      return window.PeOptionRender.html(chunk, R);
+    });
+  }
+
   window.PePrintRender = {
     richBlocksHtml: richBlocksHtml,
+    optionBlocksHtml: optionBlocksHtml,
   };
 
   function renderNode(el) {
     if (!el || !window.KpssMathRender) return;
     var raw = el.getAttribute("data-raw") || el.textContent || "";
-    var html = richBlocksHtml(raw);
+    var html = el.classList.contains("opt-text") ? optionBlocksHtml(raw) : richBlocksHtml(raw);
     if (html !== null) {
       el.innerHTML = html;
     }
@@ -175,15 +184,68 @@
     return false;
   }
 
+  // Tek satır düzende şıklar sığmayıp ikinci satıra kayıyorsa true döner.
+  function rowOptionsWrap(ul) {
+    var items = ul.querySelectorAll(":scope > li:not([hidden])");
+    var first = null;
+    for (var i = 0; i < items.length; i++) {
+      var rect = items[i].getBoundingClientRect();
+      if (rect.width < 1) continue;
+      if (!first) {
+        first = rect;
+      } else if (rect.top >= first.bottom - 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 2×2 düzende bir şık alt satıra kayıyorsa true döner.
+  function gridOptionWraps(ul) {
+    var texts = ul.querySelectorAll("li:not([hidden]) .opt-text:not([hidden])");
+    for (var i = 0; i < texts.length; i++) {
+      var el = texts[i];
+      var height = el.getBoundingClientRect().height;
+      if (height < 1) continue;
+      var prev = el.style.whiteSpace;
+      el.style.whiteSpace = "nowrap";
+      var oneLine = el.getBoundingClientRect().height;
+      el.style.whiteSpace = prev;
+      if (height > oneLine + 4) return true;
+    }
+    return false;
+  }
+
+  // Tek satırda şık arası boşluk en fazla 8 mm; yer darsa 2 mm'ye kadar iner.
+  function spaceRowOptions(ul) {
+    var items = ul.querySelectorAll(":scope > li:not([hidden])");
+    if (items.length < 2 || !ul.clientWidth) return;
+    var used = 0;
+    for (var i = 0; i < items.length; i++) used += items[i].getBoundingClientRect().width;
+    var pxPerMm = 96 / 25.4;
+    var free = (ul.clientWidth - used - 1) / (items.length - 1);
+    var gap = Math.max(2 * pxPerMm, Math.min(8 * pxPerMm, free));
+    ul.style.columnGap = Math.floor(gap * 10) / 10 + "px";
+  }
+
   function fitOptionRows(root) {
     var scope = root || document;
+    scope.querySelectorAll(".q-options[data-fit-from]").forEach(function (ul) {
+      if (ul.hidden) return;
+      ul.style.columnGap = "";
+      ul.classList.remove("is-grid", "is-stack");
+      ul.classList.add(ul.getAttribute("data-fit-from"));
+    });
     scope.querySelectorAll(".q-options.is-row, .q-options.is-grid").forEach(function (ul) {
       if (ul.hidden) return;
-      if (ul.classList.contains("is-row") && optionBlockOverflows(ul)) {
+      ul.setAttribute("data-fit-from", ul.classList.contains("is-row") ? "is-row" : "is-grid");
+      if (ul.classList.contains("is-row") && (optionBlockOverflows(ul) || rowOptionsWrap(ul))) {
         ul.classList.remove("is-row");
         ul.classList.add("is-grid");
+      } else if (ul.classList.contains("is-row")) {
+        spaceRowOptions(ul);
       }
-      if (ul.classList.contains("is-grid") && optionBlockOverflows(ul)) {
+      if (ul.classList.contains("is-grid") && (optionBlockOverflows(ul) || gridOptionWraps(ul))) {
         ul.classList.remove("is-grid");
         ul.classList.add("is-stack");
       }

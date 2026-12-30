@@ -299,8 +299,8 @@ class PrintExamFlowTests(TestCase):
         self.assertContains(book, "optical-page")
         self.assertContains(book, "q-sheet-head")
         self.assertContains(book, "q-watermark")
-        self.assertContains(book, "MAARİF")
-        self.assertContains(book, "HOCA")
+        self.assertContains(book, "ZİRVEYOL")
+        self.assertContains(book, "ZirveYol")
         self.assertContains(book, "print-exam-watermark.js")
         off = self.client.post(
             f"/panel/fiziki-deneme/{exam.pk}/filigran/",
@@ -323,6 +323,7 @@ class PrintExamFlowTests(TestCase):
         self.assertContains(book, "TÜRKÇE TESTİ")
         self.assertContains(book, "TEST BİTTİ")
         self.assertContains(book, exam.title)
+        self.assertContains(book, "ilkokul_zirveyol")
         preview = self.client.get(f"/panel/fiziki-deneme/soru/{self.q1.pk}/onizleme/")
         self.assertEqual(preview.status_code, 200)
         payload = preview.json()
@@ -442,8 +443,8 @@ class PrintExamFlowTests(TestCase):
         self.assertContains(printed, "data-math")
         self.assertNotContains(printed, "q-watermark")
         self.assertNotContains(printed, "print-exam-watermark.js")
-        self.assertNotContains(printed, "MAARİF")
-        self.assertNotContains(printed, "HOCA")
+        self.assertNotContains(printed, "ZİRVEYOL")
+        self.assertNotContains(printed, "ZirveYol")
         self.assertNotContains(printed, "Soru iki")
         self.assertNotContains(printed, "Doğru cevap")
         edit = self.client.get(f"/panel/fiziki-deneme/soru/{self.q1.pk}/")
@@ -2114,6 +2115,16 @@ class PrintExamSheetTests(TestCase):
         )
         self.assertEqual(res2.status_code, 200)
         self.assertFalse(res2.json()["changed"])
+
+    def test_auto_pack_scores_full_page_question(self):
+        from content.print_exam.pack import _score_order
+
+        def units(*hs):
+            return [{"ids": [str(i)], "height": h} for i, h in enumerate(hs)]
+
+        # Tam sayfa soru iki sütun kaplar ve yeni sayfadan başlar.
+        self.assertEqual(_score_order(units(1800, 800, 800), 900, 20)[:2], (2, 4))
+        self.assertEqual(_score_order(units(800, 1800, 800), 900, 20)[:2], (3, 5))
 
     def test_table_option_question_renders_in_booklet_and_form(self):
         from content.print_exam.bank import ensure_ilkokul_curriculum

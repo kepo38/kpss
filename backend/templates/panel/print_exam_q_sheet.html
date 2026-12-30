@@ -1,4 +1,4 @@
-{% load l10n %}<article class="sheet q-sheet" data-float-page="{{ page_key|default:'' }}">
+{% load l10n static %}<article class="sheet q-sheet" data-float-page="{{ page_key|default:'' }}">
   <header class="q-sheet-head{% if q_start %} is-start{% else %} is-cont{% endif %}">
     <div class="q-sheet-kicker">
       <span class="q-sheet-grade-wrap">
@@ -9,7 +9,7 @@
           <path d="M8.4 6.1c.5-1.5 1.8-2.4 3.6-2.4 1.5 0 2.7.7 3.3 1.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
         </svg>
       </span>
-      <span class="q-sheet-kicker-title">MAARİFHOCA AKADEMİ</span>
+      <img class="q-sheet-logo" src="{% static 'panel/zirveyol-logo-header.png' %}?v=2" alt="ZirveYol">
       {% if booklet_kind %}<span class="q-sheet-kind">{{ booklet_kind }}</span>{% else %}<span></span>{% endif %}
     </div>
     <div class="q-sheet-mast">
@@ -37,7 +37,7 @@
           {% endif %}
           {% include "panel/partials/print_exam_q_media.html" %}
           {% if row.figure_svg %}
-          <div class="q-figure">{{ row.figure_svg|safe }}</div>
+          <div class="q-figure"{% if not delivery_mode %} data-figure-delete="{% url 'panel_print_exam_figure_delete' row.question.id %}"{% endif %}>{{ row.figure_svg|safe }}</div>
           {% endif %}
           {% if row.map_uri %}
           <div class="q-map"><img src="{{ row.map_uri }}" alt="" data-edit-key="{{ page_key }}:{{ row.question.public_id }}:map"></div>
@@ -65,7 +65,7 @@
   <p class="q-sheet-done">TEST BİTTİ.<br>CEVAPLARINIZI KONTROL EDİNİZ.</p>
   {% endif %}
   <footer class="q-sheet-foot">
-    <span class="q-sheet-code">{{ exam.title }}</span>
+    {% include "panel/partials/print_exam_instagram.html" %}
     <span class="q-sheet-pg">{{ q_page_no|default:"" }}</span>
     <span class="q-sheet-next">{% if not q_last %}Diğer Sayfaya Geçiniz{% endif %}</span>
   </footer>

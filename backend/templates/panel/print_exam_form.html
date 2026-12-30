@@ -202,7 +202,7 @@
     <label>Kurs ön kapağı
       <input type="file" name="front_cover_image" accept="image/*">
     </label>
-    <p class="hint">Boşsa orijinal MaarifHoca ön kapağı basılır. Kurs kapağı yüklenince o görsel olduğu gibi basılır.</p>
+    <p class="hint">Boşsa orijinal ZirveYol ön kapağı basılır. Kurs kapağı yüklenince o görsel olduğu gibi basılır.</p>
     {% if exam.front_cover_image %}
     <p class="hint">Yüklü ön kapak: {{ exam.front_cover_image.name }}</p>
     <img src="{{ exam.front_cover_image.url }}" alt="Ön kapak" style="max-width:140px;height:auto;border-radius:8px;margin:4px 0 8px;">
@@ -212,7 +212,7 @@
     <label>Kurs arka kapağı
       <input type="file" name="back_cover_image" accept="image/*">
     </label>
-    <p class="hint">Boşsa orijinal MaarifHoca arka kapağı basılır. Veli karekodu arka kapakta aynı yerde kalır.</p>
+    <p class="hint">Boşsa orijinal ZirveYol arka kapağı basılır. Veli karekodu arka kapakta aynı yerde kalır.</p>
     {% if exam.back_cover_image %}
     <p class="hint">Yüklü arka kapak: {{ exam.back_cover_image.name }}</p>
     <img src="{{ exam.back_cover_image.url }}" alt="Arka kapak" style="max-width:140px;height:auto;border-radius:8px;margin:4px 0 8px;">
@@ -330,5 +330,6 @@
 <script src="{% static 'panel/print-exam-form.js' %}?v=4"></script>
 <script src="{% static 'panel/print-exam-assemble.js' %}?v=6"></script>
 <script src="{% static 'panel/print-exam-difficulty.js' %}?v=4"></script>
-<script src="{% static 'panel/print-exam-pick-preview.js' %}?v=3"></script>
+<script src="{% static 'panel/print-exam-option-render.js' %}?v=1"></script>
+<script src="{% static 'panel/print-exam-pick-preview.js' %}?v=4"></script>
 {% endblock %}

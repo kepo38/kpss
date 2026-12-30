@@ -380,6 +380,13 @@ class Question(models.Model):
         verbose_name="Özel test: Çeldiricisi güçlü",
         help_text="Çeldiricisi güçlü / tuzak soru özel test havuzuna dahil edilir.",
     )
+    # db_default: eski kodla çalışan Telegram botu da soru ekleyebilsin.
+    tag_skill_based = models.BooleanField(
+        default=False,
+        db_default=False,
+        db_index=True,
+        verbose_name="Yeni nesil / beceri temelli",
+    )
     content_hash = models.CharField(
         max_length=64,
         blank=True,

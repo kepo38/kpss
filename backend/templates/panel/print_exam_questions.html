@@ -2,6 +2,8 @@
 {% load static %}
 {% block content %}
 <link rel="stylesheet" href="{% static 'panel/print-exam-pool.css' %}?v=7">
+<link rel="stylesheet" href="{% static 'panel/print-exam-skill-tag.css' %}?v=1">
+<script defer src="{% static 'panel/print-exam-skill-tag.js' %}?v=1"></script>
 <div class="crumb">
   <a href="{% url 'panel_print_exam_list' %}{{ sinif_qs }}">{% if ilkokul_grade == 3 %}3. sınıf fiziki deneme{% else %}İlkokul fiziki deneme{% endif %}</a> / Soru havuzu
 </div>
@@ -111,8 +113,9 @@
   <div class="pe-pool-when" role="group" aria-label="Eklenme günü">
     <a href="{{ pool_all_href }}" class="{% if not pool_today %}is-on{% endif %}">Tümü</a>
     <a href="{{ pool_today_href }}" class="{% if pool_today %}is-on{% endif %}">Bugün <span>{{ today_count }}</span></a>
+    <a href="{{ skill_href }}" class="{% if skill_only %}is-on{% endif %}" {% if skill_only %}aria-current="true"{% endif %}>Yeni nesil / beceri temelli <span data-skill-count>{{ skill_count }}</span></a>
   </div>
-<div class="list">
+<div class="list" data-skill-csrf="{{ csrf_token }}">
   {% for q in questions %}
   <div class="row pe-pool-row">
     <div class="name">
@@ -132,6 +135,7 @@
           </span>
         </span>
         {% else %}<span class="badge off">Taslak</span>{% endif %}
+        <button type="button" class="badge pe-skill-toggle" data-skill-url="{% url 'panel_print_exam_skill_tag' q.id %}" aria-pressed="{% if q.tag_skill_based %}true{% else %}false{% endif %}" title="Yeni nesil / beceri temelli etiketini aç veya kapat">Yeni nesil</button>
       </div>
     </div>
     <div class="pe-pool-meta">
@@ -140,7 +144,8 @@
     <a class="btn btn-ghost" href="{% url 'panel_print_exam_question_edit' q.id %}">Düzenle</a>
   </div>
   {% empty %}
-  <div class="empty">{% if pool_today %}Bugün eklenen soru yok.{% elif selected_subject %}Bu derste soru yok.{% else %}Havuz boş.{% endif %} <a href="{% url 'panel_print_exam_question_new' %}{{ sinif_qs }}">İlk soruyu yazın</a>.</div>
+  {% if skill_only %}<div class="empty">Etiketli soru yok. Etiketlemek için <a href="{{ skill_href }}">tüm sorulara dönüp</a> <strong>+ Yeni nesil</strong> düğmesine basın.</div>
+  {% else %}<div class="empty">{% if pool_today %}Bugün eklenen soru yok.{% elif selected_subject %}Bu derste soru yok.{% else %}Havuz boş.{% endif %} <a href="{% url 'panel_print_exam_question_new' %}{{ sinif_qs }}">İlk soruyu yazın</a>.</div>{% endif %}
   {% endfor %}
 </div>
 </section>

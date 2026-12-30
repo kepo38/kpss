@@ -1,0 +1,32 @@
+{% load static %}
+<header class="sb-head">
+  <div class="sb-mast">
+    <img class="sb-logo" src="{% static 'panel/zirveyol-logo-header.png' %}?v=2" alt="ZirveYol İlkokul">
+    <span class="sb-mast-rule" aria-hidden="true"></span>
+    <span class="sb-grade">{{ exam.grade }}. Sınıf</span>
+  </div>
+  <div class="sb-hero">
+    <div class="sb-hero-text">
+      <p class="sb-kicker">Cevap anahtarı ve açıklamalı çözümler</p>
+      <h1>Çözüm Kitapçığı</h1>
+      <p class="sb-exam">{{ exam.title }}</p>
+      {% if exam.school_name %}<p class="sb-school">{{ exam.school_name }}</p>{% endif %}
+    </div>
+    <div class="sb-kind"><span>Kitapçık</span><b>{{ kind }}</b></div>
+  </div>
+  <dl class="sb-stats">
+    <div><dt>Toplam soru</dt><dd>{{ total }}</dd></div>
+    <div><dt>Ders</dt><dd>{{ sections|length }}</dd></div>
+  </dl>
+</header>
+<section class="sb-key">
+  <h2 class="sb-key-title"><span>Cevap Anahtarı</span></h2>
+  {% for s in sections %}
+  <div class="sb-key-row">
+    <div class="sb-key-subject"><strong>{{ s.subject }}</strong><small>{{ s.rows|length }} soru</small></div>
+    <ol class="sb-key-grid">
+      {% for row in s.rows %}<li><span>{{ row.display_number }}</span><b>{{ row.answer }}</b></li>{% endfor %}
+    </ol>
+  </div>
+  {% endfor %}
+</section>

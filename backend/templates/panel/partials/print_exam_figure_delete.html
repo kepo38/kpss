@@ -1,0 +1,8 @@
+{% if figure_uri %}
+<div class="pe-figure-box" data-figure-delete="{% url 'panel_print_exam_figure_delete' question.id %}">
+  <span class="pe-q-label">Otomatik çizim</span>
+  <p class="hint">Bu çizimi yapay zekâ üretti. Silerseniz soru metni, şıklar ve yüklenen görseller kalır.</p>
+  <img class="pe-figure-preview" src="{{ figure_uri }}" alt="Otomatik çizim">
+  <div><button type="button" class="btn btn-ghost pe-figure-del">Çizimi Sil</button></div>
+</div>
+{% endif %}

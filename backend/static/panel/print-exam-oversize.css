@@ -1,0 +1,58 @@
+/* Tek sütuna sığmayan soru: kendi sayfasında tam genişlik, görseller yan yana. */
+.booklet-cols.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.booklet-cols.is-wide::before {
+  display: none;
+}
+.booklet-cols.is-wide .booklet-col-left {
+  grid-column: 1 / -1;
+  margin-bottom: 4mm;
+}
+.booklet-cols.is-wide .booklet-col-right {
+  display: none;
+}
+.booklet-cols.is-wide .q-sheet-copyline {
+  top: auto;
+  bottom: 0;
+  padding: 0;
+  background: transparent;
+  writing-mode: horizontal-tb;
+  transform: translateX(-50%);
+}
+
+.booklet-cols.is-wide .q-images.has-two:not([hidden]) {
+  flex-wrap: nowrap;
+  gap: 5mm;
+}
+.booklet-cols.is-wide .q-images.has-two > .q-image {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(50% - 2.5mm);
+}
+.booklet-cols.is-wide .q-side .q-images.has-two {
+  flex: 0 1 66%;
+  width: 66%;
+  max-width: 66%;
+}
+
+/* Yalnız görsel küçültme; kayıtlı boyut (--q-img-w) değişmez. */
+.q-sheet .q-block.is-wide .q-image.is-fit .q-image-frame {
+  width: var(--q-fit-w);
+  max-width: 100%;
+}
+.q-sheet .q-block.is-wide .q-image.is-fit .q-image-frame img {
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: none;
+}
+.q-sheet .q-block.is-wide .is-fit-media {
+  display: block;
+  width: var(--q-fit-w);
+  height: auto;
+  max-width: 100%;
+  max-height: none;
+  margin-left: auto;
+  margin-right: auto;
+}

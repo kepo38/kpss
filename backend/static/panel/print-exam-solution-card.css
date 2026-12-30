@@ -1,0 +1,198 @@
+/* Çözüm kutusu: önizleme, çözüm kitapçığı ve öğretmen çözüm sayfaları. */
+.q-sol-preview,
+.pe-sol {
+  --sol-navy: #241a5c;
+  --sol-gold: #c4a35a;
+  --sol-line: #e6dcc3;
+  --sol-size: 13pt;
+  --sol-pad: 4.5mm;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.q-sol-preview[hidden] { display: none; }
+
+.q-sol-preview,
+.pe-sol .pe-sol-text {
+  border: 0.75pt solid var(--sol-line);
+  border-top: 1.6pt solid var(--sol-gold);
+  border-radius: 2.4mm;
+  background: #fdfbf6;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.q-sol-preview {
+  margin: 5mm 0 0 9mm;
+  padding: 0 var(--sol-pad) 3.8mm;
+}
+body.sb .q-sol-preview {
+  --sol-size: 11.5pt;
+  margin-top: 3.5mm;
+}
+
+/* Başlık şeridi */
+.q-sol-head,
+.pe-sol h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3mm;
+  margin: 0 calc(-1 * var(--sol-pad)) 3.2mm;
+  padding: 2mm var(--sol-pad);
+  border-bottom: 0.6pt solid var(--sol-line);
+  background: #f7f0df;
+  color: var(--sol-navy);
+  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  font-size: 9.5pt;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  break-after: avoid;
+}
+.q-sol-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 2mm;
+}
+.q-sol-title::before {
+  content: "✓";
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5mm;
+  height: 5mm;
+  border-radius: 50%;
+  background: var(--sol-navy);
+  color: #e8cc85;
+  font-size: 8.5pt;
+  letter-spacing: 0;
+}
+.q-sol-key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.8mm;
+  padding: 0.6mm 0.6mm 0.6mm 3mm;
+  border: 0.6pt solid var(--sol-gold);
+  border-radius: 4mm;
+  background: linear-gradient(100deg, #1c1447 0%, #2c2468 60%, #3d3384 100%);
+  color: #fff;
+  font-size: 8.8pt;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+}
+.q-sol-key[hidden] { display: none; }
+.q-sol-key b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5.6mm;
+  height: 5.6mm;
+  border-radius: 50%;
+  background: #e3c57c;
+  color: #1c1447;
+  font-size: 10.5pt;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+/* Metin: soru köküyle aynı yazı biçimi */
+.q-sol-body,
+.pe-sol-stem,
+.pe-sol-text {
+  font-family: "Times New Roman", Times, serif;
+  font-size: var(--sol-size);
+  line-height: 1.36;
+  color: #111;
+  text-align: justify;
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+.q-sol-body p,
+.pe-sol-stem p,
+.pe-sol-text p { margin: 0; }
+.q-sol-body > p + p,
+.pe-sol-text > p + p { margin-top: 0.28em; }
+.q-sol-body .pe-blank-line,
+.pe-sol .pe-blank-line { height: 0.6em; }
+.pe-sol .katex { font-size: 1em; }
+
+:is(.q-sol-body, .pe-sol-stem, .pe-sol-text) ul.rich-list {
+  margin: 0.3em 0;
+  padding-left: 1.25em;
+}
+:is(.q-sol-body, .pe-sol-stem, .pe-sol-text) ul.rich-list li { margin: 0.12em 0; }
+:is(.q-sol-body, .pe-sol-text) li::marker { color: var(--sol-gold); }
+:is(.q-sol-body, .pe-sol-stem, .pe-sol-text) table.q-stem-table {
+  width: 100%;
+  margin: 1.2mm 0 1.6mm;
+  border-collapse: collapse;
+  font-size: 0.92em;
+  line-height: 1.32;
+}
+:is(.q-sol-body, .pe-sol-text) hr.preview-rule {
+  margin: 2mm 0;
+  border: 0;
+  border-top: 0.6pt solid var(--sol-line);
+}
+
+/* Adım başlığı, şık harfi ve sonuç cümlesi */
+:is(.q-sol-body, .pe-sol-text) p.sol-step {
+  margin: 0.7em 0 0.2em;
+  color: var(--sol-navy);
+  text-align: left;
+  break-after: avoid;
+}
+:is(.q-sol-body, .pe-sol-text) p.sol-step:first-child { margin-top: 0; }
+:is(.q-sol-body, .pe-sol-text) .pe-blank-line:has(+ p.sol-step),
+:is(.q-sol-body, .pe-sol-text) p.sol-step + .pe-blank-line { height: 0; }
+.sol-let {
+  color: #9b1d4a;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
+}
+.sol-final { font-weight: 700; }
+
+.q-sol-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 2.4mm auto 0;
+  mix-blend-mode: multiply;
+}
+body.sb .q-sol-image img { max-height: 65mm; width: auto; }
+
+/* Öğretmen çözüm sayfaları: sayfa başına 4 soru sabit olduğundan daha sıkı. */
+.pe-sol {
+  --sol-size: 11pt;
+  --sol-pad: 3.5mm;
+  margin: 0 0 5mm;
+  break-inside: avoid;
+}
+.pe-sol h2 {
+  margin: 0 0 2mm;
+  padding: 0 0 1.4mm;
+  border-bottom: 1pt solid var(--sol-gold);
+  background: none;
+  letter-spacing: 0.08em;
+}
+.pe-sol .pe-sol-text {
+  margin: 2.2mm 0 0;
+  padding: 2.4mm var(--sol-pad);
+}
+.pe-sol .pe-sol-text::before {
+  content: "Çözüm";
+  display: block;
+  margin-bottom: 1mm;
+  color: var(--sol-navy);
+  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  font-size: 8.5pt;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.pe-sol p.pe-sol-text { color: #666; font-style: italic; }

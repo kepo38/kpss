@@ -17,6 +17,7 @@
     var cols = sheet.querySelector(".booklet-cols");
     if (!cols) return null;
     cols.classList.add("is-flow");
+    cols.classList.remove("is-wide");
     var copyline = cols.querySelector(".q-sheet-copyline");
     var left = cols.querySelector(".booklet-col-left");
     var right = cols.querySelector(".booklet-col-right");
@@ -149,9 +150,17 @@
 
     var curSheet = baseSheet;
     var pair = ensureFlowColumns(curSheet);
-    var colIdx = 0; // 0 = left, 1 = right
+    var colIdx = 0; // 0 = left, 1 = right, 2 = sayfa dolu
+    var oversize = window.PeOversize;
+
+    function nextSheet() {
+      curSheet = openNextSheet(curSheet);
+      pair = ensureFlowColumns(curSheet);
+      colIdx = 0;
+    }
 
     blocks.forEach(function (block) {
+      if (colIdx === 2) nextSheet();
       while (true) {
         var col = colIdx === 0 ? pair.left : pair.right;
         var limit = colLimit(pair.cols);
@@ -160,16 +169,25 @@
           break;
         }
         if (col.children.length === 1) {
-          fitAlone(block, col, limit);
+          if (!oversize) {
+            fitAlone(block, col, limit);
+            break;
+          }
+          // Tam genişlik için boş sayfa gerekir.
+          if (colIdx === 1) {
+            col.removeChild(block);
+            nextSheet();
+            continue;
+          }
+          oversize.fit(block, pair.cols, col);
+          colIdx = 2;
           break;
         }
         col.removeChild(block);
         if (colIdx === 0) {
           colIdx = 1;
         } else {
-          curSheet = openNextSheet(curSheet);
-          pair = ensureFlowColumns(curSheet);
-          colIdx = 0;
+          nextSheet();
         }
       }
     });
@@ -216,7 +234,9 @@
       var cols = last.querySelector(".booklet-cols");
       var right = last.querySelector(".booklet-col-right");
       var left = last.querySelector(".booklet-col-left");
-      if (cols && left && right) {
+      if (cols && left && window.PeOversize && cols.classList.contains("is-wide")) {
+        window.PeOversize.refit(cols, left);
+      } else if (cols && left && right) {
         var limit = colLimit(cols);
         while (left.children.length > 1 && colOverflows(left, limit)) {
           var fromLeft = left.lastElementChild;
@@ -289,6 +309,7 @@
   function run() {
     var sheets = allQuestionSheets();
     if (!sheets.length) return;
+    if (window.PeOversize) window.PeOversize.resetAll();
     if (window.PePrintRender && window.PePrintRender.fitOptionRows) {
       window.PePrintRender.fitOptionRows();
     }
@@ -379,6 +400,10 @@
         var pid = block.getAttribute("data-public-id");
         if (!pid) return;
         var h = block.getBoundingClientRect().height;
+        // Tam sayfa kaplayan sorunun yanına başka soru konmasın.
+        if (window.PeOversize && window.PeOversize.isWide(block) && cols) {
+          h = Math.max(h, colLimit(cols) * 2);
+        }
         if (h > 0) heights[pid] = Math.round(h * 10) / 10;
       });
     });

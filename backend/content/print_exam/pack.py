@@ -128,6 +128,15 @@ def _score_order(units: list[dict], limit: float, gap: float) -> tuple[int, int,
     cur = 0.0
     for u in units:
         h = u["height"]
+        # Önizleme, tam sayfa kaplayan soruyu iki sütun yüksekliğiyle bildirir.
+        if len(u["ids"]) == 1 and h >= limit * 2:
+            if cur > 0.0:
+                cols.append(cur)
+                cur = 0.0
+            if len(cols) % 2:
+                cols.append(0.0)
+            cols.extend([limit, limit])
+            continue
         if cur == 0.0:
             cur = h
         elif cur + gap + h <= limit:

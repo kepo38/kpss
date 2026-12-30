@@ -36,6 +36,8 @@ from .bank import (
 )
 from .booklet import question_print_row, replace_exam_questions
 from .constants import MAX_QUESTIONS, OPTIONS
+from .figure_views import figure_preview_uri
+from .skill_tag import apply_skill_tag_post, pool_skill_filter, skill_tag_checked
 from .float_images import validate_upload
 from .layout import set_question_image_box, set_question_image_side
 from .print_dpi import prepare_question_image_300dpi, whiten_field_file_300dpi
@@ -223,6 +225,7 @@ def _apply_question_post(request: HttpRequest, question: Question, topic: Topic)
     question.correct_option = correct if correct in "ABCD" else ""
     question.solution = (request.POST.get("solution") or "").strip()
     question.is_published = request.POST.get("is_published") == "1"
+    apply_skill_tag_post(request.POST, question)
     level = (request.POST.get("difficulty") or "").strip()
     if level in {
         Question.DIFFICULTY_EASY,
@@ -333,6 +336,17 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
             .annotate(question_n=Count("questions"))
             .order_by("sort_order", "name")
         )
+    qs, skill_ctx = pool_skill_filter(
+        request,
+        qs,
+        {
+            "pool_all_href": _pool_href(grade, selected_subject_id),
+            "pool_today_href": _pool_href(grade, selected_subject_id, today_only=True),
+            "pool_clear_href": _pool_href(grade, today_only=pool_today),
+        },
+        subjects,
+        pool_today,
+    )
     questions = list(qs[:300])
     _attach_pool_usage(questions)
     return render(
@@ -365,6 +379,7 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
             "pool_used": pool_used,
             "pool_used_pct": pool_used_pct,
             "gemini_ok": gemini_configured(),
+            **skill_ctx,
         },
     )
 
@@ -529,6 +544,8 @@ def panel_print_exam_question_edit(
             "sinif_qs": _sinif_qs(grade),
             "question": question,
             "stem_clean": stem_clean,
+            "figure_uri": figure_preview_uri(question),
+            "skill_checked": skill_tag_checked(request, question),
             "table_headers": table_headers,
             "option_image_rows": option_image_rows,
             "subjects": subjects,

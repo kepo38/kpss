@@ -8,7 +8,10 @@
     if (!window.KpssMathRender || !window.KpssMathRender.examDocumentHtml) return;
     root.querySelectorAll("[data-math]").forEach(function (el) {
       var raw = el.getAttribute("data-raw") || "";
-      el.innerHTML = window.KpssMathRender.examDocumentHtml(raw);
+      el.innerHTML =
+        window.PeOptionRender && el.closest(".q-options")
+          ? window.PeOptionRender.html(raw)
+          : window.KpssMathRender.examDocumentHtml(raw);
     });
   }
 

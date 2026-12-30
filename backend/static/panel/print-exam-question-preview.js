@@ -1,7 +1,13 @@
 (function () {
   var LETTERS = ["A", "B", "C", "D"];
 
-  function renderHtml(win, raw) {
+  function renderHtml(win, raw, isOption) {
+    if (isOption && win) {
+      if (win.PePrintRender && win.PePrintRender.optionBlocksHtml) {
+        return win.PePrintRender.optionBlocksHtml(raw || "");
+      }
+      if (win.PeOptionRender) return win.PeOptionRender.html(raw || "", win.KpssMathRender);
+    }
     if (win && win.PePrintRender && win.PePrintRender.richBlocksHtml) {
       return win.PePrintRender.richBlocksHtml(raw || "");
     }
@@ -15,7 +21,7 @@
     if (!el) return false;
     var text = raw || "";
     el.setAttribute("data-raw", text);
-    var html = renderHtml(win, text);
+    var html = renderHtml(win, text, el.classList.contains("opt-text"));
     if (html === null) {
       el.textContent = text;
       return false;
@@ -306,10 +312,7 @@
         var solText = solutionEl ? solutionEl.value || "" : "";
         var hasSolImg = syncSolutionImage(doc, solBox, previewSrc(solImgPreview));
         var keyVal = correctEl ? (correctEl.value || "").trim() : "";
-        var keyEl = solBox.querySelector(".q-sol-key");
-        if (keyEl) {
-          keyEl.textContent = keyVal ? " · Doğru şık: " + keyVal : "";
-        }
+        if (win.PeSolutionCard) win.PeSolutionCard.setKey(solBox, keyVal);
         if (solText.trim() || hasSolImg) {
           solBox.hidden = false;
           setMathEl(win, solBox.querySelector(".q-sol-body"), solText);
@@ -336,6 +339,7 @@
       }
 
       applyTables(win, doc);
+      if (win.PePrintRender && win.PePrintRender.fitOptionRows) win.PePrintRender.fitOptionRows(doc);
     }
 
     function scheduleSync() {

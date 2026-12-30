@@ -4,15 +4,18 @@
 <head>
   <meta charset="utf-8">
   <title>Baskı · soru</title>
-  <link rel="stylesheet" href="{% static 'panel/print-exam-booklet.css' %}?v=43">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-booklet.css' %}?v=52">
   <link rel="stylesheet" href="{% static 'panel/option-table.css' %}?v=5">
   <link rel="stylesheet" href="{% static 'panel/print-exam-qimage.css' %}?v=4">
-  <link rel="stylesheet" href="{% static 'panel/print-exam-question-print.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-question-print.css' %}?v=4">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-solution-card.css' %}?v=2">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="{% static 'panel/math-render.js' %}?v=47"></script>
   <script defer src="{% static 'panel/option-table.js' %}?v=6"></script>
-  <script defer src="{% static 'panel/print-exam-booklet.js' %}?v=6"></script>
+  <script defer src="{% static 'panel/print-exam-option-render.js' %}?v=1"></script>
+  <script defer src="{% static 'panel/print-exam-booklet.js' %}?v=9"></script>
+  <script defer src="{% static 'panel/print-exam-solution-card.js' %}?v=2"></script>
   <script defer src="{% static 'panel/print-exam-qimage.js' %}?v=4"></script>
 </head>
 <body class="q-print-one">
@@ -49,7 +52,7 @@
     </div>
   </section>
   <section class="q-sol-preview"{% if not row.question or not row.question.solution and not row.question.solution_image %} hidden{% endif %}>
-    <p class="q-sol-head">Çözüm<span class="q-sol-key">{% if row.question and row.question.correct_option %} · Doğru şık: {{ row.question.correct_option }}{% endif %}</span></p>
+    <p class="q-sol-head"><span class="q-sol-title">Çözüm</span><span class="q-sol-key"{% if not row.question.correct_option %} hidden{% endif %}>Doğru cevap <b>{{ row.question.correct_option|default:'' }}</b></span></p>
     <div class="q-sol-body" data-math data-raw="{% if row.question %}{{ row.question.solution|default:''|escape }}{% endif %}">{% if row.question %}{{ row.question.solution|default:'' }}{% endif %}</div>
     {% if row.question and row.question.solution_image %}
     <div class="q-sol-image"><img src="{{ row.question.solution_image.url }}" alt="Çözüm görseli"></div>

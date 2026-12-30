@@ -22,22 +22,3 @@
   gap: 2mm 8mm;
   font-size: 11pt;
 }
-.pe-sol {
-  margin: 0 0 5mm;
-  padding-bottom: 3mm;
-  border-bottom: 0.2mm solid #ddd;
-}
-.pe-sol h2 {
-  margin: 0 0 1.5mm;
-  font-size: 11pt;
-}
-.pe-sol h2 span {
-  color: #1e5aa8;
-}
-.pe-sol p {
-  margin: 0 0 1.5mm;
-  font-size: 10pt;
-}
-.pe-sol-text {
-  white-space: pre-wrap;
-}

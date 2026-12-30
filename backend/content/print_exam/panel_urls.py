@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import delivery_views, float_views, ingest_views, layout_views, package_views, panel_views, question_views
+from . import delivery_views, figure_views, float_views, ingest_views, layout_views, package_views, panel_views, question_views, skill_tag
 
 urlpatterns = [
     path(
@@ -34,6 +34,16 @@ urlpatterns = [
         "fiziki-deneme/soru/<int:question_id>/gorsel/",
         question_views.panel_print_exam_question_image,
         name="panel_print_exam_question_image",
+    ),
+    path(
+        "fiziki-deneme/soru/<int:question_id>/cizim-sil/",
+        figure_views.panel_print_exam_figure_delete,
+        name="panel_print_exam_figure_delete",
+    ),
+    path(
+        "fiziki-deneme/soru/<int:question_id>/beceri-etiketi/",
+        skill_tag.panel_print_exam_skill_tag,
+        name="panel_print_exam_skill_tag",
     ),
     path(
         "fiziki-deneme/soru/<int:question_id>/onizleme/",

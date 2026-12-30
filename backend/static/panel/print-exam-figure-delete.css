@@ -1,0 +1,59 @@
+/* Otomatik çizimi silme: kitapçık önizlemesi ve soru formu. */
+.q-figure[data-figure-delete] {
+  position: relative;
+}
+.q-figure .pe-figure-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 30;
+  border: 0;
+  border-radius: 5px;
+  padding: 4px 8px;
+  background: #dc2626;
+  color: #fff;
+  font: 600 11px/1.2 Outfit, Arial, sans-serif;
+  cursor: pointer;
+  opacity: 0;
+}
+.q-figure:hover .pe-figure-del,
+.q-figure .pe-figure-del:focus-visible {
+  opacity: 1;
+}
+.q-figure:hover {
+  outline: 1.5px dashed #dc2626;
+}
+.q-figure .pe-figure-del:hover {
+  background: #b91c1c;
+}
+@media (hover: none) {
+  .q-figure .pe-figure-del { opacity: 1; }
+}
+@media print {
+  .pe-figure-del { display: none !important; }
+  .q-figure { outline: none !important; }
+}
+
+.pe-figure-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.pe-figure-box .hint {
+  margin: 0;
+}
+.pe-figure-preview {
+  width: 280px;
+  max-width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  object-position: center;
+  background: #fff;
+  border: 1px solid #d5d9e0;
+  border-radius: 8px;
+}
+.pe-figure-box .pe-figure-del {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.5);
+}
