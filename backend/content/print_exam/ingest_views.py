@@ -78,16 +78,22 @@ def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
     except Exception as exc:
         messages.error(request, str(exc)[:280])
         return back
+    warnings = getattr(created, "warnings", [])
+    for warning in warnings:
+        messages.warning(request, warning)
     if not created:
-        messages.error(request, "Dosyada soru bulunamadı.")
+        if not warnings:
+            messages.error(request, "Dosyada soru bulunamadı.")
         return back
     extra = " ve kitapçığa eklendi" if exam else ""
     if exam:
         from .week_lock import filter_questions, lock_message
 
         locked = len(created) - len(filter_questions(exam, created))
+        added = exam.items.filter(question__in=[q.pk for q in created]).count()
+        if added < len(created):
+            extra = f", {added} tanesi kitapçığa eklendi"
         if locked:
-            extra = f", {len(created) - locked} tanesi kitapçığa eklendi"
             messages.error(request, lock_message(exam, locked))
     parts = ", ".join(
         f"{name} {n}"

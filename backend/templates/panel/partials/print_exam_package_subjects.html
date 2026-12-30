@@ -3,4 +3,4 @@
   <li class="{% if s.missing %}is-short{% endif %}" title="{% if s.missing %}{{ s.missing }} soru eksik{% else %}Kota tamam{% endif %}">{{ s.name }} <b>{{ s.count }}/{{ s.target }}</b>{% if s.missing %} <em>{{ s.missing }} eksik</em>{% endif %}</li>
   {% endfor %}
 </ul>
-{% if row.mix_bad %}<p class="pk-warn">Zorluk dağılımı tutmuyor: {{ row.mix_bad|join:", " }}. Düzeltilmeden yayınlanamaz.</p>{% endif %}
+{% if row.mix_bad %}<p class="pk-warn">Zorluk dağılımı tutmuyor: {{ row.mix_bad|join:", " }}. Bu bir uyarıdır, yayını engellemez.</p>{% endif %}

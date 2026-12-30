@@ -1898,7 +1898,10 @@ def _process_photo_message_inner(
             photo_message_id=message_id,
         )
     # OCR'yi kuyruğa at — Evet/Hayır ve sıradaki fotoğraf OCR bitene kadar beklemasın.
-    worker_outcome = _submit_photo_work(
+    from .print_exam.telegram_pair import guard_work
+
+    worker_outcome = _submit_photo_work(guard_work(
+        figure_pair,
         lambda: _ingest_photo_worker(
             message=message,
             chat_id=int(chat_id),
@@ -1913,7 +1916,7 @@ def _process_photo_message_inner(
             ilkokul=ilkokul,
             **pair_kwargs,
         )
-    )
+    ))
     if worker_outcome in (
         "ingested",
         "skipped",

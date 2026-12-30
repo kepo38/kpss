@@ -6,6 +6,7 @@ from content.models import Subject, Topic
 
 from .bank import subtopic_hint_entries
 from .grade3_bank import ensure_ilkokul3_curriculum
+from .ilkokul3_hints import fallback_topic, math_bonus, obvious_subject, topic_hint
 from .ilkokul_classify import _norm, _phrase_hit, _topic_token_score
 
 _SUBJECT_HINTS: dict[str, tuple[tuple[str, int], ...]] = {
@@ -122,10 +123,34 @@ def classify_ilkokul3_question_scored(
         subject_scores[slug] = subject_scores.get(slug, 0) + _weighted_hits(norm, hints)
 
     best_subject = max(subject_scores, key=lambda key: (subject_scores[key], key))
-    best_score = subject_scores.get(best_subject, 0)
-    if best_score <= 0:
-        best_subject = topics[0].subject.slug
-        best_score = 0
-    pool = [topic for topic in topics if topic.subject.slug == best_subject]
+    # Dönen puan 3/4. sınıf karşılaştırmasında kullanılır; aşağıdaki ipuçları onu değiştirmez.
+    best_score = max(0, subject_scores.get(best_subject, 0))
+
+    text = "\n".join(p for p in (stem, raw_text) if p)
+    option_texts = [str(v).strip() for v in (options or {}).values() if str(v or "").strip()]
+    ranked: dict[str, int] = {}
+    for topic in topics:
+        slug = topic.subject.slug
+        topic_scores[topic.id] += topic_hint(topic.slug, norm)
+        ranked[slug] = max(ranked.get(slug, 0), topic_scores[topic.id])
+    for slug, hints in _SUBJECT_HINTS.items():
+        if slug in ranked:
+            ranked[slug] += _weighted_hits(norm, hints)
+    if "ilk3-matematik" in ranked:
+        ranked["ilk3-matematik"] += math_bonus(text, option_texts)
+
+    chosen = obvious_subject(text, blob)
+    if chosen not in ranked:
+        chosen = max(ranked, key=lambda key: ranked[key])
+        if ranked[chosen] < 4:
+            chosen = topics[0].subject.slug
+    pool = [topic for topic in topics if topic.subject.slug == chosen]
     pool.sort(key=lambda topic: (-topic_scores.get(topic.id, 0), topic.sort_order, topic.id))
-    return (pool[0] if pool else None), best_score
+    if not pool:
+        return None, best_score
+    if topic_scores[pool[0].id] <= 0:
+        fallback = fallback_topic(chosen, text or blob)
+        for topic in pool:
+            if topic.slug == fallback:
+                return topic, best_score
+    return pool[0], best_score

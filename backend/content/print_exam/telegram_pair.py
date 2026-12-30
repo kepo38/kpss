@@ -36,6 +36,7 @@ class HeldFigure:
     deadline: float = 0.0
     prompt_id: int = 0
     quiet: bool = False
+    retry: bool = False
 
     @property
     def message_id(self) -> int:
@@ -192,7 +193,7 @@ def _release(held: HeldFigure) -> str:
     """Eşleşmeyen bekleyen fotoğrafı bırakır."""
     bot = _bot()
     _clear_prompt(held)
-    if held.explicit:
+    if held.explicit or held.retry:
         bot.send_message(
             held.chat_id,
             "Bu görselden sonra «ilkokul» yazılı soru gelmedi; görsel kaydedilmedi. "
@@ -252,12 +253,12 @@ def route_photo(message: dict[str, Any], chat_id: int) -> tuple[str | None, Figu
     released = False
     if held is not None:
         _pop(chat_id)
-        if ilkokul and _gap(held.message, message) <= held.window:
+        if ilkokul and (held.retry or _gap(held.message, message) <= held.window):
             _clear_prompt(held)
             _context[chat_id] = True
             return None, FigurePair(held=held)
         _release(held)
-        released = not held.explicit
+        released = not (held.explicit or held.retry)
 
     if ilkokul:
         _context[chat_id] = True
@@ -289,14 +290,58 @@ def route_photo(message: dict[str, Any], chat_id: int) -> tuple[str | None, Figu
 
 def restore(pair: FigurePair) -> None:
     """Soru işlenemediyse görseli yeniden denemeye saklar."""
+    if pair.extra.get("settled"):
+        return
+    pair.extra["settled"] = True
+    held = pair.held
     with _lock:
-        if pair.held.chat_id not in _held:
-            _held[pair.held.chat_id] = pair.held
+        free = held.chat_id not in _held
+        if free:
+            held.retry = True
+            held.prompt_id = 0
+            held.deadline = time.time() + EXPLICIT_HOLD_SECONDS
+            _held[held.chat_id] = held
             _save()
+    if free:
+        text = (
+            "Soru işlenemedi; bu görsel saklandı. Soruyu "
+            f"{EXPLICIT_HOLD_SECONDS // 60} dk içinde «ilkokul» alt yazısıyla yeniden gönderin. "
+            "Vazgeçmek için /iptal yazın."
+        )
+    else:
+        text = "Soru işlenemedi ve sırada başka bir görsel var. Bu görseli ve soruyu yeniden gönderin."
+    try:
+        _bot().send_message(held.chat_id, text, reply_to_message_id=held.message_id or None)
+    except Exception:  # noqa: BLE001
+        logger.warning("Görsel saklama bildirimi gönderilemedi.")
+
+
+def guard_work(pair: FigurePair | None, work):
+    """Arka planda çalışan işin hatasında görseli geri koyar."""
+    if pair is None:
+        return work
+
+    def run():
+        try:
+            outcome = work()
+        except Exception:
+            restore(pair)
+            raise
+        if outcome == "error":
+            restore(pair)
+        elif outcome == "skipped" and not pair.extra.get("settled"):
+            pair.extra["settled"] = True
+            drop_skipped(pair)
+        return outcome
+
+    return run
 
 
 def drop_skipped(pair: FigurePair) -> None:
     """Soru zaten kayıtlıysa görseli KPSS'ye göndermeden bırakır."""
+    if pair.extra.get("settled") == "dropped":
+        return
+    pair.extra["settled"] = "dropped"
     _bot().send_message(
         pair.held.chat_id,
         "Soru işlenmediği için önceki görsel de kaydedilmedi.",
@@ -337,7 +382,7 @@ def before_text(chat_id: int, text: str) -> bool:
             bot.send_message(int(chat_id), "Bekleyen görsel iptal edildi; kaydedilmedi.")
             return True
         return False
-    if not text.startswith("/") and not held.explicit:
+    if not text.startswith("/") and not (held.explicit or held.retry):
         # Ardından gelen metin büyük olasılıkla KPSS çözümüdür.
         _pop(int(chat_id))
         _release(held)
@@ -375,6 +420,7 @@ def prepare(pair: FigurePair, image_bytes: bytes, mime: str) -> bool:
         return False
     result = read_paired_question(pair.figure, (image_bytes, mime), explicit=held.explicit)
     if result.rejected:
+        pair.extra["settled"] = "dropped"
         bot.send_message(
             held.chat_id,
             f"Görsel bağlanmadı: {result.rejected}. Fotoğraflar ayrı işleniyor.",
@@ -421,3 +467,4 @@ def attach(pair: FigurePair, result) -> None:
         fields += ["correct_option", "solution"]
         result.operator_warning = warning
     question.save(update_fields=fields)
+    pair.extra["settled"] = True

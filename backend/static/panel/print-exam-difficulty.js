@@ -268,7 +268,7 @@
       return;
     }
     warn.hidden = false;
-    warn.textContent = "Dağılım uymuyor. Kaydetmeden önce şu soruları değiştirin. " + parts.join(" ");
+    warn.textContent = "Uyarı: dağılım uymuyor. Yine de kaydedip yayınlayabilirsiniz. Düzeltmek için şu soruları değiştirin. " + parts.join(" ");
   }
 
   document.querySelectorAll(".pe-subject-pick").forEach(function (pool) {

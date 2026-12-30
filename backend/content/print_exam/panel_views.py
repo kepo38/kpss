@@ -231,7 +231,6 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
         previous_ab = bool(previous_opts.get("make_ab_booklets"))
         previous_grade = int(exam.grade or 4) if exam and exam.pk else None
         snap = lock_snapshot(exam)
-        saved = form_sync.saved_copy(exam)
         exam = _exam_from_post(request, exam)
         raw_ids = form_sync.form_ids(exam, request.POST, _parse_ids(request.POST.get("question_ids") or ""))
         grade_changed = previous_grade is not None and (3 if previous_grade == 3 else 4) != (
@@ -269,13 +268,7 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
                 messages.success(request, f"Havuzdan dolduruldu · {n} soru.")
                 report = mix_report_for_ids(ids, profile_for_exam(exam))
                 if ids and not report["ok"]:
-                    messages.error(
-                        request,
-                        report["message"].replace(
-                            "Deneme kaydedilmedi. ",
-                            "Sorular dolduruldu ama dağılım uymuyor. ",
-                        ),
-                    )
+                    messages.warning(request, report["message"])
                 return redirect("panel_print_exam_edit", exam_id=exam.pk)
             order = subject_order_for_exam(exam)
             ids = drop_questions_used_in_exams(
@@ -292,28 +285,23 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             ids, locked = split_ids(exam, ids)
             if locked:
                 messages.error(request, lock_message(exam, len(locked)))
-            report = mix_report_for_ids(ids, profile_for_exam(exam))
-            if ids and not report["ok"]:
-                messages.error(request, report["message"])
-                if request.FILES:
-                    messages.error(request, "Yüklediğiniz görseller kaydedilmedi; yeniden seçin.")
-                form_sync.discard_unsaved(exam, saved)
-                posted_ids = ids
+            exam.save()
+            dropped = len(form_sync.stored_ids(exam)) if grade_changed else 0
+            if ids:
+                n = replace_questions_preserving_key(exam, ids)
+                messages.success(request, f"Kaydedildi · {n} soru numaralandı.")
+                report = mix_report_for_exam(exam)
+                if not report["ok"]:
+                    messages.warning(request, report["message"])
+            elif dropped or (form_sync.has_base(request.POST) and form_sync.stored_ids(exam)):
+                replace_questions_preserving_key(exam, [])
+                messages.success(request, "Kaydedildi · denemede soru kalmadı.")
             else:
-                exam.save()
-                dropped = len(form_sync.stored_ids(exam)) if grade_changed else 0
-                if ids:
-                    n = replace_questions_preserving_key(exam, ids)
-                    messages.success(request, f"Kaydedildi · {n} soru numaralandı.")
-                elif dropped or (form_sync.has_base(request.POST) and form_sync.stored_ids(exam)):
-                    replace_questions_preserving_key(exam, [])
-                    messages.success(request, "Kaydedildi · denemede soru kalmadı.")
-                else:
-                    messages.success(request, "Kaydedildi.")
-                if dropped:
-                    messages.success(request, f"Sınıf değiştiği için önceki sınıfın {dropped} sorusu çıkarıldı.")
-                if action == "save":
-                    return redirect("panel_print_exam_edit", exam_id=exam.pk)
+                messages.success(request, "Kaydedildi.")
+            if dropped:
+                messages.success(request, f"Sınıf değiştiği için önceki sınıfın {dropped} sorusu çıkarıldı.")
+            if action == "save":
+                return redirect("panel_print_exam_edit", exam_id=exam.pk)
     if exam and exam.pk:
         class_choice = int(exam.grade or 4)
     else:
@@ -601,13 +589,12 @@ def panel_print_exam_publish(request: HttpRequest, exam_id: int) -> HttpResponse
     if missing:
         messages.error(request, "Deneme yayınlanmadı. " + missing_answers_message(missing))
         return redirect("panel_print_exam_edit", exam_id=exam.pk)
-    report = mix_report_for_exam(exam)
-    if not report["ok"]:
-        messages.error(request, report["message"].replace("Deneme kaydedilmedi. ", "Deneme yayınlanmadı. "))
-        return redirect("panel_print_exam_edit", exam_id=exam.pk)
     exam.is_published = True
     exam.save(update_fields=["is_published", "updated_at"])
     messages.success(request, "Yayında — veli karekodu çalışır. Soru sırası kilitlendi.")
+    report = mix_report_for_exam(exam)
+    if not report["ok"]:
+        messages.warning(request, report["message"])
     return redirect("panel_print_exam_edit", exam_id=exam.pk)
 
 

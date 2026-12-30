@@ -52,9 +52,9 @@
   {{ subtopics_by_topic|json_script:"pe-subtopics-data" }}
   <label>Seviye *
     <select name="difficulty" required>
-      <option value="easy" {% if question and question.difficulty == "easy" %}selected{% endif %}>Kolay</option>
-      <option value="medium" {% if not question or question.difficulty == "medium" %}selected{% endif %}>Orta</option>
-      <option value="hard" {% if question and question.difficulty == "hard" %}selected{% endif %}>Zor</option>
+      <option value="easy" {% if draft and draft.difficulty == "easy" %}selected{% endif %}>Kolay</option>
+      <option value="medium" {% if not draft or draft.difficulty == "medium" %}selected{% endif %}>Orta</option>
+      <option value="hard" {% if draft and draft.difficulty == "hard" %}selected{% endif %}>Zor</option>
     </select>
   </label>
   <div class="pe-skill-field">
@@ -103,48 +103,48 @@
       {% if question and question.image_2 %}src="{{ question.image_2.url }}"{% else %}hidden{% endif %}>
     <label style="margin-top:8px;">Görsel konumu (alt metin boşken)
       <select name="stem_image_position">
-        <option value="below" {% if not question or question.stem_image_position != "above" %}selected{% endif %}>Görsel altta (soru cümlesi üstte)</option>
-        <option value="above" {% if question and question.stem_image_position == "above" %}selected{% endif %}>Görsel üstte (soru cümlesi altta)</option>
+        <option value="below" {% if not draft or draft.stem_image_position != "above" %}selected{% endif %}>Görsel altta (soru cümlesi üstte)</option>
+        <option value="above" {% if draft and draft.stem_image_position == "above" %}selected{% endif %}>Görsel üstte (soru cümlesi altta)</option>
       </select>
     </label>
     <label style="margin-top:8px;">Görselin metne göre yeri
       <select name="stem_image_side">
-        <option value="center" {% if not question or question.image_layout.side != "left" and question.image_layout.side != "right" %}selected{% endif %}>Ortada</option>
-        <option value="left" {% if question and question.image_layout.side == "left" %}selected{% endif %}>Solda, metin sağda</option>
-        <option value="right" {% if question and question.image_layout.side == "right" %}selected{% endif %}>Sağda, metin solda</option>
+        <option value="center" {% if not draft or draft.image_layout.side != "left" and draft.image_layout.side != "right" %}selected{% endif %}>Ortada</option>
+        <option value="left" {% if draft and draft.image_layout.side == "left" %}selected{% endif %}>Solda, metin sağda</option>
+        <option value="right" {% if draft and draft.image_layout.side == "right" %}selected{% endif %}>Sağda, metin solda</option>
       </select>
     </label>
     <p class="hint">İki görseli de PNG/JPG olarak ekleyebilir veya Ctrl+V ile yapıştırabilirsiniz. Sağdaki baskı önizlemede ve kitapçık önizlemede her iki görsele tıklayıp serbestçe sürükleyebilir, köşesinden küçültüp büyütebilirsiniz. Sola veya sağa alınca soru metni görselin yanında akar; şıklar altta kalır.</p>
     <p class="pe-q-status hint" data-field="image_2"></p>
   </div>
   <label>Görselin altı metni (isteğe bağlı)
-    <textarea class="js-rich" name="stem_below" rows="3" placeholder="Görselin altında görünecek cümle veya soru kökü…">{{ question.stem_below|default:'' }}</textarea>
+    <textarea class="js-rich" name="stem_below" rows="3" placeholder="Görselin altında görünecek cümle veya soru kökü…">{{ draft.stem_below|default:'' }}</textarea>
     <span class="hint">Buraya cümle yazıldığında görsel üstteki soru metni ile bu metin arasında yer alır.</span>
   </label>
   <label>Şık tablosu
     <select name="option_table" id="pe-option-table-mode">
-      <option value="none" {% if not question or question.option_table == "none" %}selected{% endif %}>Yok (normal şıklar)</option>
-      <option value="dual" {% if question and question.option_table == "dual" %}selected{% endif %}>İkili tablo (2 sütun · ör. Cümle | Anlam)</option>
-      <option value="triple" {% if question and question.option_table == "triple" %}selected{% endif %}>Üçlü tablo (3 sütun)</option>
+      <option value="none" {% if not draft or draft.option_table == "none" %}selected{% endif %}>Yok (normal şıklar)</option>
+      <option value="dual" {% if draft and draft.option_table == "dual" %}selected{% endif %}>İkili tablo (2 sütun · ör. Cümle | Anlam)</option>
+      <option value="triple" {% if draft and draft.option_table == "triple" %}selected{% endif %}>Üçlü tablo (3 sütun)</option>
     </select>
     <span class="hint">Tablo şıklarında her şıkta sütunları <code> | </code> ile ayırın (ör. <code>Bozulan uydu düştü. | Devrilmek, yere serilmek</code>).</span>
   </label>
-  <div id="pe-table-headers" class="pe-table-headers"{% if not question or question.option_table == "none" %} hidden{% endif %}>
+  <div id="pe-table-headers" class="pe-table-headers"{% if not draft or draft.option_table == "none" %} hidden{% endif %}>
     <input type="text" name="table_header_1" maxlength="32" placeholder="1. sütun başlığı (ör. Cümle)" value="{{ table_headers.0|default:''|escape }}">
     <input type="text" name="table_header_2" maxlength="32" placeholder="2. sütun başlığı (ör. Anlam)" value="{{ table_headers.1|default:''|escape }}">
-    <input type="text" name="table_header_3" maxlength="32" placeholder="3. sütun başlığı" value="{{ table_headers.2|default:''|escape }}"{% if not question or question.option_table != "triple" %} hidden{% endif %}>
+    <input type="text" name="table_header_3" maxlength="32" placeholder="3. sütun başlığı" value="{{ table_headers.2|default:''|escape }}"{% if not draft or draft.option_table != "triple" %} hidden{% endif %}>
   </div>
   <label>A *
-    <input class="js-rich" type="text" name="option_a" maxlength="500" value="{{ question.option_a|default:''|escape }}">
+    <input class="js-rich" type="text" name="option_a" maxlength="500" value="{{ draft.option_a|default:''|escape }}">
   </label>
   <label>B
-    <input class="js-rich" type="text" name="option_b" maxlength="500" value="{{ question.option_b|default:''|escape }}">
+    <input class="js-rich" type="text" name="option_b" maxlength="500" value="{{ draft.option_b|default:''|escape }}">
   </label>
   <label>C
-    <input class="js-rich" type="text" name="option_c" maxlength="500" value="{{ question.option_c|default:''|escape }}">
+    <input class="js-rich" type="text" name="option_c" maxlength="500" value="{{ draft.option_c|default:''|escape }}">
   </label>
   <label>D
-    <input class="js-rich" type="text" name="option_d" maxlength="500" value="{{ question.option_d|default:''|escape }}">
+    <input class="js-rich" type="text" name="option_d" maxlength="500" value="{{ draft.option_d|default:''|escape }}">
   </label>
   {% for row in option_image_rows %}
   <div class="pe-q-media" data-field="{{ row.field }}">
@@ -167,12 +167,12 @@
     <select name="correct_option">
       <option value="">—</option>
       {% for L in "ABCD" %}
-      <option value="{{ L }}" {% if question.correct_option == L %}selected{% endif %}>{{ L }}</option>
+      <option value="{{ L }}" {% if draft.correct_option == L %}selected{% endif %}>{{ L }}</option>
       {% endfor %}
     </select>
   </label>
   <label>Çözüm (metin, video veya PDF linki)
-    <textarea class="js-rich" name="solution" rows="6" placeholder="Adımlar… veya https://…">{{ question.solution|default:'' }}</textarea>
+    <textarea class="js-rich" name="solution" rows="6" placeholder="Adımlar… veya https://…">{{ draft.solution|default:'' }}</textarea>
   </label>
   <div class="pe-q-media" data-field="solution_image">
     <span class="pe-q-label">Çözüm görseli</span>
@@ -191,7 +191,7 @@
     <p class="pe-q-status hint" data-field="solution_image"></p>
   </div>
   <label class="checkbox">
-    <input type="checkbox" name="is_published" value="1" {% if not question or question.is_published %}checked{% endif %}>
+    <input type="checkbox" name="is_published" value="1" {% if not draft or draft.is_published %}checked{% endif %}>
     Yayınlı (kitapçık havuzunda görünsün)
   </label>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">

@@ -68,12 +68,6 @@ def usable_ids(exam, ids: list[str]) -> list[str]:
     return [pid for pid in ids if pid in ok]
 
 
-def discard_unsaved(exam, saved) -> None:
-    """Reddedilen kayıtta yüklenen dosyaları bırakır; yazılanlar formda kalır."""
-    for name in ("optical_logo", "front_cover_image", "back_cover_image"):
-        setattr(exam, name, getattr(saved, name) if saved is not None else None)
-
-
 def saved_copy(exam):
     return PrintExam.objects.filter(pk=exam.pk).first() if exam is not None and exam.pk else None
 

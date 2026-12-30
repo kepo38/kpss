@@ -25,6 +25,7 @@ from .grade3_bank import ILKOKUL3_CURRICULUM
 from .difficulty import classify_ilkokul_difficulty
 from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
 from .pdf_pages import gemini_blobs
+from .pdf_report import IngestResult, limit_warning, salvage_rows, unmatched_warning
 
 _ILKOKUL_PDF_PROMPT = """Bu dosya ilkokul (1–4. sınıf) çoktan seçmeli deneme / föy sayfasıdır.
 Görev: görünen her soruyu JSON olarak ayır (kır). Soruyu ÇÖZME.
@@ -41,6 +42,11 @@ JSON:
 
 Ders adları yalnızca: Türkçe, Matematik, Fen Bilimleri, Sosyal Bilgiler, Din Kültürü, İngilizce.
 """
+_GRADE3_PDF_PROMPT = _ILKOKUL_PDF_PROMPT.replace(
+    "SOSYAL BİLGİLER, DİN KÜLTÜRÜ", "HAYAT BİLGİSİ"
+).replace("Sosyal Bilgiler, Din Kültürü", "Hayat Bilgisi").replace(
+    "ilkokul (1–4. sınıf)", "ilkokul 3. sınıf"
+)
 
 # Fen önce — «yer alan» içindeki «alan» Matematik'e düşmesin; «alan» ipucu kaldırıldı.
 _DERS_HINTS = (
@@ -146,7 +152,7 @@ def _curriculum_prompt(grade: int = 4) -> str:
         for _slug, name, _order, topics in curriculum:
             lines.append(f"- {name}: {', '.join(t[1] for t in topics)}")
     return (
-        _ILKOKUL_PDF_PROMPT
+        (_GRADE3_PDF_PROMPT if int(grade or 4) == 3 else _ILKOKUL_PDF_PROMPT)
         + "\nAktif müfredat (ders: konular). konu alanına bunlardan birini yaz:\n"
         + "\n".join(lines)
     )
@@ -175,9 +181,15 @@ def _loads_payload(raw: str) -> Any:
         return {}
 
 
-def parse_extracted_questions(raw: str) -> list[dict]:
+def parse_extracted_questions(raw: str, limit: int | None = MAX_QUESTIONS) -> list[dict]:
     data = _loads_payload(raw)
     rows: list = []
+    warnings: list[str] = []
+    if not data:
+        data = salvage_rows(raw)
+        if data:
+            warnings.append("Dosyanın tamamı okunamadı; yalnızca okunan bölüm alındı. Kalan sayfaları ayrı yükleyin.")
+    incomplete = 0
     if isinstance(data, list):
         rows = data
     elif isinstance(data, dict):
@@ -194,6 +206,7 @@ def parse_extracted_questions(raw: str) -> list[dict]:
             continue
         stem = str(row.get("soru_metni") or row.get("stem") or "").strip()
         if len(stem) < 8:
+            incomplete += 1
             continue
         opts = {}
         for letter in OPTIONS:
@@ -204,6 +217,7 @@ def parse_extracted_questions(raw: str) -> list[dict]:
                 or ""
             ).strip()[:500]
         if not opts["A"]:
+            incomplete += 1
             continue
         dogru = str(row.get("dogru") or row.get("dogru_cevap") or row.get("correct") or "").strip().upper()
         if dogru not in OPTION_SET:
@@ -217,14 +231,16 @@ def parse_extracted_questions(raw: str) -> list[dict]:
                 "dogru": dogru,
             }
         )
-        if len(out) >= MAX_QUESTIONS:
+        if limit and len(out) >= limit:
             break
-    return out
+    if incomplete:
+        warnings.append(f"{incomplete} soru, metni veya A şıkkı okunamadığı için atlandı.")
+    return IngestResult(out, warnings)
 
 
 def _fold(s: str) -> str:
     table = str.maketrans("çğıöşüâîû", "cgiosuaiu")
-    return (s or "").strip().lower().translate(table).replace(" ", "")
+    return (s or "").strip().replace("İ", "i").lower().translate(table).replace(" ", "")
 
 
 _TR_BOUND = r"a-zçğıöşüâîûA-ZÇĞİÖŞÜÂÎÛ0-9"
@@ -279,7 +295,8 @@ def resolve_scan_fields(
 ) -> tuple[str, str]:
     """Gemini boş bıraktıysa bir önceki ders başlığını ve metin taramasını kullan."""
     ders = str(row.get("ders") or "").strip() or last_ders
-    konu = str(row.get("konu") or "").strip() or last_konu
+    same = _fold(ders) == _fold(last_ders)
+    konu = str(row.get("konu") or "").strip() or (last_konu if same else "")
     if not ders:
         ders = infer_ders(" ".join((konu, str(row.get("stem") or ""))))
     return ders, konu
@@ -300,7 +317,7 @@ def _match_subject(ders: str, subjects: list[Subject]) -> Subject | None:
     if not dfold:
         return None
     for subj in subjects:
-        aliases = {_fold(subj.name), _fold((subj.slug or "").replace("ilk-", ""))}
+        aliases = {_fold(subj.name), _fold(re.sub(r"^ilk3?-", "", subj.slug or ""))}
         aliases.update(a.replace("-", "") for a in list(aliases))
         if any(
             dfold == a or (len(dfold) >= 4 and (dfold in a or a in dfold))
@@ -323,6 +340,7 @@ def match_ilkokul_topic(
     default: Topic | None,
     stem: str = "",
     grade: int = 4,
+    options: dict | None = None,
 ) -> Topic | None:
     ensure_grade_curriculum(grade)
     subjects = list(
@@ -331,23 +349,39 @@ def match_ilkokul_topic(
         ).prefetch_related("topics")
     )
     all_topics = [t for s in subjects for t in s.topics.all() if t.is_active]
+    picked = _match_subject(ders, subjects)
     if konu:
-        for t in all_topics:
+        # Ders belliyse konu önce o derste aranır; başka derse yalnızca tam eşleşme taşır.
+        own = [t for t in all_topics if picked is None or t.subject_id == picked.pk]
+        for t in own:
+            if _fold(konu) == _fold(t.name):
+                return t
+        for t in own:
             if _topic_name_hit(konu, t.name):
                 return t
-    picked = _match_subject(ders, subjects)
+        for t in all_topics:
+            if _fold(konu) == _fold(t.name):
+                return t
+    guessed_topic = None
+    if stem:
+        from .ilkokul3_classify import classify_ilkokul3_question_scored
+        from .ilkokul_classify import classify_ilkokul_question_scored
+
+        classify = classify_ilkokul3_question_scored if int(grade or 4) == 3 else classify_ilkokul_question_scored
+        guessed_topic, score = classify(stem, options)
+        if picked is None and default is None and guessed_topic is not None and not ders:
+            if score >= 6 or (int(grade or 4) == 3 and guessed_topic.subject.slug != "ilk3-turkce"):
+                return guessed_topic
     if picked is None:
         guessed = infer_ders(" ".join((ders, konu, stem)))
         picked = _match_subject(guessed, subjects)
-    if picked is None and default is not None:
-        picked = default.subject
     if picked is None:
         return default
     topics = [t for t in picked.topics.all() if t.is_active]
-    if konu:
-        for t in topics:
-            if _topic_name_hit(konu, t.name):
-                return t
+    if default is not None and default.subject_id == picked.pk and not konu:
+        return default
+    if guessed_topic is not None and guessed_topic.subject_id == picked.pk:
+        return guessed_topic
     if stem:
         hit = infer_ders(stem)
         if hit and _fold(hit) == _fold(picked.name):
@@ -364,21 +398,20 @@ def save_extracted_questions(
     exam: PrintExam | None = None,
     grade: int = 4,
 ) -> list[Question]:
-    created: list[Question] = []
+    created = IngestResult(warnings=limit_warning(len(rows)))
+    unmatched: list[dict] = []
     last_ders = ""
     last_konu = ""
     for row in rows[:MAX_QUESTIONS]:
         ders, konu = resolve_scan_fields(row, last_ders, last_konu)
-        if ders:
-            last_ders = ders
-        if konu:
-            last_konu = konu
+        last_ders, last_konu = ders or last_ders, konu
+        opts = row.get("options") or {}
         topic = match_ilkokul_topic(
-            ders, konu, default_topic, stem=str(row.get("stem") or ""), grade=grade
+            ders, konu, default_topic, stem=str(row.get("stem") or ""), grade=grade, options=opts
         )
         if topic is None:
+            unmatched.append({**row, "ders": ders})
             continue
-        opts = row.get("options") or {}
         sub_blob = " ".join(
             [konu, str(row.get("stem") or ""), *(str(v) for v in opts.values() if v)]
         )
@@ -406,6 +439,7 @@ def save_extracted_questions(
         )
         q.save()
         created.append(q)
+    created.warnings += unmatched_warning(unmatched)
     if exam is not None and created:
         existing = list(
             exam.items.order_by("number").values_list("question__public_id", flat=True)
@@ -415,7 +449,12 @@ def save_extracted_questions(
         added = filter_questions(exam, created)
         from .assemble import replace_questions_preserving_key
 
-        replace_questions_preserving_key(exam, existing + [q.public_id for q in added])
+        room = max(0, MAX_QUESTIONS - len(existing))
+        if len(added) > room:
+            created.warnings.append(
+                f"Kitapçık en fazla {MAX_QUESTIONS} soru alır; {len(added) - room} soru yalnızca havuza eklendi."
+            )
+        replace_questions_preserving_key(exam, existing + [q.public_id for q in added[:room]])
     return created
 
 
@@ -431,13 +470,13 @@ def gemini_split_blob(data: bytes, mime: str, grade: int = 4) -> list[dict]:
                 mime,
                 model,
                 prompt,
-                timeout=90,
+                timeout=240 if mime == "application/pdf" else 90,
                 json_mode=True,
             )
-            rows = parse_extracted_questions(raw)
+            rows = parse_extracted_questions(raw, limit=None)
             if rows:
                 return rows
-            last = RuntimeError("PDF’den soru ayrıştırılamadı.")
+            last = RuntimeError(" ".join(rows.warnings) or "PDF’den soru ayrıştırılamadı.")
         except RuntimeError as exc:
             last = exc
             if is_gemini_quota_error(exc):
@@ -457,18 +496,22 @@ def ingest_upload(
     blobs = gemini_blobs(data, filename)
     collected: list[dict] = []
     errors: list[str] = []
+    warnings: list[str] = []
     for mime, blob in blobs:
         try:
-            collected.extend(gemini_split_blob(blob, mime, grade=grade))
+            rows = gemini_split_blob(blob, mime, grade=grade)
         except Exception as exc:
             errors.append(str(exc)[:240])
-        if len(collected) >= MAX_QUESTIONS:
-            break
+            continue
+        collected.extend(rows)
+        warnings += getattr(rows, "warnings", [])
     if not collected:
         raise RuntimeError(errors[0] if errors else "Dosyada soru bulunamadı.")
-    return save_extracted_questions(
-        collected[:MAX_QUESTIONS],
+    created = save_extracted_questions(
+        collected,
         default_topic=default_topic,
         exam=exam,
         grade=grade,
     )
+    created.warnings = warnings + [f"Bir bölüm okunamadı: {e}" for e in errors] + created.warnings
+    return created

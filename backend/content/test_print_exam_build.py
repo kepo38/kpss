@@ -4,6 +4,7 @@ from django.test import TestCase
 from content.models import PrintExam, Question, Topic
 from content.print_exam.answer_key import apply_answer_key
 from content.print_exam.assemble import (
+    autofill_question_ids,
     booklet_public_ids,
     replace_questions_preserving_key,
     subject_order_for_exam,
@@ -66,17 +67,28 @@ class BuildFixTests(TestCase):
         self.post("")
         self.assertEqual(self.ids(), [])
 
-    def test_rejected_save_writes_nothing(self):
-        res = self.post("m1 m2 x1", title="Başka", print_options_present="1",
-                        subject_order="ilk-matematik,ilk-turkce")
-        self.assertContains(res, "Deneme kaydedilmedi")
-        self.assertEqual((self.exam.title, self.exam.print_options), ("Kurma", {}))
-        self.assertContains(res, 'value="Başka"')
-        self.assertContains(res, 'value="ilk-matematik,ilk-turkce')
-        self.assertContains(res, 'name="base_ids" value="e1 m1 x1"')
-        self.client.post("/panel/fiziki-deneme/yeni/", {
-            "action": "save", "title": "Yeni", "grade": "4", "question_ids": "m1 m2", "base_ids": ""})
-        self.assertFalse(PrintExam.objects.filter(title="Yeni").exists())
+    def test_bad_mix_only_warns(self):
+        res = self.post("m1 m2 x1", title="Başka")
+        self.assertContains(res, "zorluk dağılımı hedefe uymuyor")
+        self.assertEqual((self.exam.title, self.ids()), ("Başka", ["m1", "m2", "x1"]))
+        res = self.client.post(self.url + "yayinla/", follow=True)
+        self.assertContains(res, "zorluk dağılımı hedefe uymuyor")
+        self.exam.refresh_from_db()
+        self.assertTrue(self.exam.is_published)
+
+    def test_autofill_spreads_and_prefers_unused(self):
+        topics = list(Topic.objects.filter(subject__slug="ilk-fen")[:3])
+        for t in topics:
+            for i in range(4):
+                make(t, f"f{t.pk}_{i}")
+        exam = PrintExam.objects.create(
+            title="Yay", grade=4, public_token="spreadtok",
+            print_options={"subject_counts": {"ilk-fen": 3}},
+        )
+        first = autofill_question_ids(exam, "ilk-fen")
+        self.assertEqual(len({Question.objects.get(public_id=p).topic_id for p in first}), 3)
+        replace_questions_preserving_key(self.exam, first)
+        self.assertFalse(set(first) & set(autofill_question_ids(exam, "ilk-fen")))
 
     def test_autofill_keeps_unsaved_selection(self):
         self.post("e2 x1", action="autofill", autofill_subject="ilk-turkce",

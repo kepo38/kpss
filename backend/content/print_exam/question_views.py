@@ -183,7 +183,9 @@ def _sync_visual_option_flag(question: Question, field: str = "") -> None:
         question.save(update_fields=["options_are_images"])
 
 
-def _apply_question_post(request: HttpRequest, question: Question, topic: Topic) -> None:
+def _apply_question_post(
+    request: HttpRequest, question: Question, topic: Topic, with_files: bool = True
+) -> None:
     from content.option_table_detect import attach_optcols_marker, strip_optcols_marker
 
     question.topic = topic
@@ -253,6 +255,8 @@ def _apply_question_post(request: HttpRequest, question: Question, topic: Topic)
         else:
             stored["side"] = side
         question.image_layout = stored
+    if not with_files:
+        return
     image = request.FILES.get("image")
     if image and not _raster_image_error(image):
         question.image = prepare_question_image_300dpi(image)
@@ -414,6 +418,7 @@ def panel_print_exam_question_edit(
     )
     selected_subject_id = question.topic.subject_id if question else None
     selected_topic_id = question.topic_id if question else None
+    draft = question
     if request.method == "POST":
         raw_subject = request.POST.get("subject_id") or ""
         raw_topic = request.POST.get("topic_id") or ""
@@ -492,6 +497,11 @@ def panel_print_exam_question_edit(
                     return redirect("panel_print_exam_edit", exam_id=exam.pk)
                 messages.success(request, "Soru kaydedildi.")
                 return redirect("panel_print_exam_question_edit", question_id=obj.pk)
+        from .question_draft import keep_draft
+
+        draft = keep_draft(request, question, topic, _apply_question_post)
+        if request.FILES:
+            messages.warning(request, "Yazdıklarınız korundu; seçtiğiniz görselleri yeniden ekleyin.")
 
     topics = []
     subtopics_by_topic: dict[str, list[str]] = {}
@@ -520,8 +530,8 @@ def panel_print_exam_question_edit(
             row.added_at = added_by_exam.get(row.id)
     from content.option_table_detect import extract_optcols_marker, strip_optcols_marker
 
-    stem_clean = strip_optcols_marker(question.stem) if question else ""
-    hdrs = extract_optcols_marker(question.stem) if question else []
+    stem_clean = strip_optcols_marker(draft.stem) if draft else ""
+    hdrs = extract_optcols_marker(draft.stem) if draft else []
     table_headers = [
         hdrs[0] if len(hdrs) > 0 else "",
         hdrs[1] if len(hdrs) > 1 else "",
@@ -549,6 +559,7 @@ def panel_print_exam_question_edit(
             "ilkokul_grade": grade,
             "sinif_qs": _sinif_qs(grade),
             "question": question,
+            "draft": draft,
             "stem_clean": stem_clean,
             "figure_uri": figure_preview_uri(question),
             "skill_checked": skill_tag_checked(request, question),
@@ -557,7 +568,7 @@ def panel_print_exam_question_edit(
             "subjects": subjects,
             "topics": topics,
             "subtopics_by_topic": subtopics_by_topic,
-            "selected_subtopic": (question.subtopic or "") if question else "",
+            "selected_subtopic": (draft.subtopic or "") if draft else "",
             "exam": exam,
             "exam_choices": exam_choices,
             "selected_subject_id": selected_subject_id,

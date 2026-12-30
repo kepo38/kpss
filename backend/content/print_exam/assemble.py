@@ -11,6 +11,7 @@ from .booklet import replace_exam_questions
 from .constants import MAX_QUESTIONS, OPTION_SET
 from .difficulty import LEVELS, MEDIUM, target_counts
 from .exam_guard import ANSWERED
+from .fill_spread import spread_fill
 from .key_sync import clean_letter
 from .package_fill import fill_for_exam, trim_for_package
 from .week_lock import filter_questions, package_of, split_ids
@@ -435,17 +436,10 @@ def autofill_question_ids(
             continue
         if len(have) > target:
             have = _trim_ids_to_mix(have, target)
-        seen = set(have)
         if len(have) < target:
             chosen = _questions_by_ids(have)
             pool = list(_published_for_slug(slug, blocked).filter(**ANSWERED))
-            while len(have) < target:
-                question = _pick_for_mix(pool, seen, chosen, target)
-                if question is None:
-                    break
-                have.append(question.public_id)
-                seen.add(question.public_id)
-                chosen.append(question)
+            have.extend(q.public_id for q in spread_fill(exam, pool, chosen, target, slug))
         grouped[slug] = have
 
     ordered: list[str] = []
@@ -486,30 +480,6 @@ def _questions_by_ids(public_ids: list[str]) -> list[Question]:
         for question in Question.objects.filter(public_id__in=public_ids)
     }
     return [by_id[pid] for pid in public_ids if pid in by_id]
-
-
-def _pick_for_mix(
-    pool: list[Question],
-    seen: set[str],
-    chosen: list[Question],
-    subject_n: int,
-) -> Question | None:
-    targets = target_counts(subject_n)
-    have = {level: 0 for level in LEVELS}
-    for question in chosen:
-        level = question.difficulty if question.difficulty in LEVELS else MEDIUM
-        have[level] += 1
-    best = None
-    best_need = None
-    for question in pool:
-        if question.public_id in seen:
-            continue
-        level = question.difficulty if question.difficulty in LEVELS else MEDIUM
-        need = targets[level] - have[level]
-        if best is None or need > best_need:
-            best = question
-            best_need = need
-    return best
 
 
 def _grade_from_order(subject_order: list[str] | None) -> int:

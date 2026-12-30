@@ -839,11 +839,11 @@ class PrintExamFlowTests(TestCase):
                 "duration_minutes": "90",
                 "question_ids": "pe_q1\npe_q2",
             },
+            follow=True,
         )
-        self.assertEqual(blocked.status_code, 200)
-        self.assertContains(blocked, "Deneme kaydedilmedi")
+        self.assertContains(blocked, "flash-warning")
         self.assertContains(blocked, "pe_q1")
-        self.assertEqual(exam.items.count(), 0)
+        self.assertEqual(exam.items.count(), 2)
         self.q1.difficulty = Question.DIFFICULTY_EASY
         self.q1.save(update_fields=["difficulty"])
         self.q2.difficulty = Question.DIFFICULTY_MEDIUM
@@ -1018,11 +1018,11 @@ class PrintExamFlowTests(TestCase):
                 "duration_minutes": "90",
                 "question_ids": "pe_tr_mix\npe_fen_mix",
             },
+            follow=True,
         )
-        self.assertEqual(blocked.status_code, 200)
         self.assertContains(blocked, "Her derste dağılım")
         self.assertContains(blocked, "Fen Bilimleri")
-        self.assertEqual(exam.items.count(), 0)
+        self.assertEqual(exam.items.count(), 2)
 
     def test_question_can_be_placed_before_or_after_another(self):
         from content.print_exam.assemble import booklet_public_ids, replace_exam_questions

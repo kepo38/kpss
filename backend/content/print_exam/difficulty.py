@@ -183,7 +183,7 @@ def mix_report(questions: list[Question], profile: str = STANDARD) -> dict:
                 f"şu an {have[EASY]} kolay, {have[MEDIUM]} orta, {have[HARD]} zor."
             )
         message = (
-            f"Deneme kaydedilmedi. Her derste dağılım {profile_text(profile)} olmalı. "
+            f"Uyarı: zorluk dağılımı hedefe uymuyor. Her derste dağılım {profile_text(profile)} olmalı. "
             + " ".join(bits)
             + (" " + " ".join(suggestions) if suggestions else "")
         )

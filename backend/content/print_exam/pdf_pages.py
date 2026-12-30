@@ -67,15 +67,12 @@ def extract_embedded_images(data: bytes) -> list[tuple[str, bytes]]:
 
 
 def gemini_blobs(data: bytes, filename: str = "") -> list[tuple[str, bytes]]:
-    """Gemini’ye gidecek (mime, bayt) listesi: gömülü sayfa veya ham PDF/görsel."""
+    """Gemini’ye gidecek (mime, bayt) listesi. PDF bütün gider; metin ve görsel birlikte okunur."""
     name = (filename or "").lower()
     if looks_like_pdf(data) or name.endswith(".pdf"):
-        pages = extract_embedded_images(data)
-        if pages:
-            return pages
         if len(data) > MAX_INLINE_PDF:
             raise ValueError(
-                "PDF çok büyük ve içinde sayfa görseli yok. Daha küçük PDF veya sayfa fotoğrafı yükleyin."
+                "PDF çok büyük. Daha küçük PDF veya sayfa fotoğrafı yükleyin."
             )
         return [("application/pdf", data)]
     if name.endswith(".png") or data.startswith(PNG_SOI):

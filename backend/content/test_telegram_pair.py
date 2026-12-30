@@ -162,6 +162,25 @@ class TelegramPairTests(TestCase):
         self.assertEqual(telegram_pair.release_expired(force=True), [])
         self.assertEqual(Question.objects.count(), 0)
 
+    def test_background_failure_keeps_figure(self):
+        old = time.time() - 600
+        self._handle(_photo(1, "görsel", date=old))
+        queue = []
+        with patch("content.telegram_bot._submit_photo_work", side_effect=queue.append):
+            self._handle(_photo(2, "ilkokul", date=old + 10))
+        with patch("content.telegram_bot._download_file", side_effect=RuntimeError("ağ")):
+            self.assertEqual(queue.pop()(), "error")
+        self.assertIn(1001, telegram_pair._held)
+        self.assertEqual(telegram_pair.release_expired(), [])
+        with patch("content.telegram_bot._submit_photo_work", side_effect=queue.append):
+            self._handle(_photo(3, "ilkokul"))
+        with patch("content.telegram_bot.ingest_question_from_image", side_effect=ValueError("x")):
+            with self.assertRaises(ValueError):
+                queue.pop()()
+        self.assertIn(1001, telegram_pair._held)
+        self._handle(_photo(4, "ilkokul"))
+        self.assertTrue(Question.objects.get(telegram_message_id=4).image)
+
     def test_hold_survives_restart(self):
         self._handle(_photo(1, "görsel"))
         telegram_pair.disable()
