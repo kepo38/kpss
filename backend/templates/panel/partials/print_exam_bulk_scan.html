@@ -1,0 +1,21 @@
+<section style="margin-top:28px;">
+  <h2 style="font-size:1.15rem;">Toplu optik okuma</h2>
+  <p class="hint">Sınıftaki form fotoğraflarını birden seçin (tek seferde en fazla 40). Anahtar yoksa okumaz. Dosya adı öğrencinin adıysa (ör. <code>Ayşe_Yılmaz.jpg</code>) karneye yazılır.</p>
+  <form method="post" action="{% url 'panel_print_exam_bulk_scan' exam.id %}" enctype="multipart/form-data"
+    class="form" style="margin-top:8px;">
+    {% csrf_token %}
+    <label>Form fotoğrafları
+      <input type="file" name="form_photos" accept="image/*" multiple required>
+    </label>
+    {% if print_options.make_ab_booklets %}
+    <label>Kitapçık türü okunamayan formlar
+      <select name="booklet_kind">
+        <option value="">Okunmasın, hata verilsin</option>
+        <option value="A">A kitapçığı sayılsın</option>
+        <option value="B">B kitapçığı sayılsın</option>
+      </select>
+    </label>
+    {% endif %}
+    <button class="btn btn-primary" type="submit">Toplu oku</button>
+  </form>
+</section>

@@ -274,18 +274,7 @@
   </form>
 </section>
 
-<section style="margin-top:28px;">
-  <h2 style="font-size:1.15rem;">Toplu optik okuma</h2>
-  <p class="hint">Sınıftaki form fotoğraflarını birden seçin. Anahtar yoksa okumaz.</p>
-  <form method="post" action="{% url 'panel_print_exam_bulk_scan' exam.id %}" enctype="multipart/form-data"
-    class="form" style="margin-top:8px;">
-    {% csrf_token %}
-    <label>Form fotoğrafları
-      <input type="file" name="form_photos" accept="image/*" multiple required>
-    </label>
-    <button class="btn btn-primary" type="submit">Toplu oku</button>
-  </form>
-</section>
+{% include "panel/partials/print_exam_bulk_scan.html" %}
 
 <section style="margin-top:28px;">
   <h2 style="font-size:1.15rem;">Yayın ve karekod</h2>
@@ -310,22 +299,7 @@
   </div>
 </section>
 
-<section style="margin-top:28px;">
-  <h2 style="font-size:1.15rem;">Okunan karneler</h2>
-  <div class="list">
-    {% for s in scans %}
-    <div class="row">
-      <div class="name">
-        <strong>{{ s.student_name|default:"—" }}</strong>
-        <div class="hint">No {{ s.student_no|default:"—" }} · {{ s.created_at|date:"d.m.Y H:i" }}
-          · {{ s.topic_report.correct|default:"?" }}/{{ s.topic_report.total|default:"?" }} doğru</div>
-      </div>
-    </div>
-    {% empty %}
-    <div class="empty">Henüz optik form okunmadı.</div>
-    {% endfor %}
-  </div>
-</section>
+{% include "panel/partials/print_exam_scans.html" %}
 {% endif %}
 <script src="{% static 'panel/print-exam-form.js' %}?v=4"></script>
 <script src="{% static 'panel/print-exam-assemble.js' %}?v=6"></script>

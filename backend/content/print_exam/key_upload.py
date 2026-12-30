@@ -50,12 +50,16 @@ def key_from_text(raw: str, exam: PrintExam) -> dict[str, str]:
 def _key_from_image(data: bytes, exam: PrintExam) -> dict[str, str]:
     image = Image.open(BytesIO(data))
     image.load()
-    result = read_optical_form(
+    from .scan_ingest import checked_read
+
+    result = checked_read(read_optical_form(
         image, question_count=exam.question_count, groups=subject_groups_for_exam(exam) or None
-    )
+    ))
     kind = "A"
-    if resolved_print_options(exam).get("make_ab_booklets") and result.get("booklet_kind") == "B":
-        kind = "B"
+    if resolved_print_options(exam).get("make_ab_booklets"):
+        kind = result.get("booklet_kind") or ""
+        if not kind:
+            raise AnswerKeyError("Formdaki kitapçık türü okunamadı. A veya B baloncuğu işaretli olmalı.")
     return _to_item_numbers(exam, result.get("answers") or {}, kind)
 
 

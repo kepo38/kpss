@@ -1,0 +1,24 @@
+<section id="karneler" style="margin-top:28px;">
+  <h2 style="font-size:1.15rem;">Okunan karneler{% if scan_pager.paginator.count %} ({{ scan_pager.paginator.count }}){% endif %}</h2>
+  <div class="list">
+    {% for s in scans %}
+    <div class="row">
+      <div class="name">
+        <strong>{{ s.student_name|default:"—" }}</strong>
+        <div class="hint">No {{ s.student_no|default:"—" }} · {{ s.created_at|date:"d.m.Y H:i" }}
+          · {{ s.topic_report.correct|default_if_none:"?" }}/{{ s.topic_report.total|default:"?" }} doğru{% if print_options.make_ab_booklets or s.booklet_kind == "B" %} · {{ s.booklet_kind }} kitapçığı{% endif %}</div>
+      </div>
+      <a class="btn btn-ghost" href="{{ s.karne_url }}" target="_blank" rel="noopener">Karneyi aç</a>
+    </div>
+    {% empty %}
+    <div class="empty">Henüz optik form okunmadı.</div>
+    {% endfor %}
+  </div>
+  {% if scan_pager.has_other_pages %}
+  <nav style="display:flex;gap:10px;align-items:center;margin-top:10px;" aria-label="Karne sayfaları">
+    {% if scan_pager.has_previous %}<a class="btn btn-ghost" href="?karne_sayfa={{ scan_pager.previous_page_number }}#karneler">Önceki</a>{% endif %}
+    <span class="hint">Sayfa {{ scan_pager.number }} / {{ scan_pager.paginator.num_pages }}</span>
+    {% if scan_pager.has_next %}<a class="btn btn-ghost" href="?karne_sayfa={{ scan_pager.next_page_number }}#karneler">Sonraki</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>

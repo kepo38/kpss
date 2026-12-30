@@ -4,20 +4,12 @@ from __future__ import annotations
 
 from io import BytesIO
 
-from PIL import Image, ImageDraw, ImageOps, ImageStat
+from PIL import Image, ImageDraw
 
-from .constants import OMR_PX_PER_MM, PAGE_H_MM, PAGE_W_MM
-from .omr_form import (
-    BUBBLE_R_MM,
-    booklet_kind_centers,
-    build_bubble_layout,
-    fiducials,
-)
-
-CANON_W = int(PAGE_W_MM * OMR_PX_PER_MM)
-CANON_H = int(PAGE_H_MM * OMR_PX_PER_MM)
-FILL_THRESHOLD = 0.38
-AMBIGUOUS_GAP = 0.08
+from . import omr_detect
+from .constants import OMR_PX_PER_MM
+from .omr_detect import CANON_H, CANON_W
+from .omr_form import booklet_kind_centers, build_bubble_layout, fiducials
 
 
 def _otsu(im: Image.Image) -> int:
@@ -43,12 +35,6 @@ def _otsu(im: Image.Image) -> int:
             best = var
             thresh = i
     return thresh
-
-
-def _binary(im: Image.Image) -> Image.Image:
-    gray = ImageOps.grayscale(im)
-    t = _otsu(gray)
-    return gray.point(lambda p, cut=t: 0 if p < cut else 255, mode="1")
 
 
 def _dark_blobs(bw: Image.Image) -> list[tuple[float, float, float, float, int]]:
@@ -112,51 +98,6 @@ def _dark_blobs(bw: Image.Image) -> list[tuple[float, float, float, float, int]]
     return blobs
 
 
-def _find_fiducials(bw: Image.Image) -> list[tuple[float, float]]:
-    w, h = bw.size
-    page = w * h
-    blobs = []
-    for cx, cy, bwdt, bhgt, area in _dark_blobs(bw):
-        if bwdt < 4 or bhgt < 4:
-            continue
-        ratio = bwdt / bhgt if bhgt else 0
-        if ratio < 0.55 or ratio > 1.8:
-            continue
-        frac = (bwdt * bhgt) / page
-        if frac < 0.00015 or frac > 0.03:
-            continue
-        blobs.append((cx, cy, bwdt * bhgt))
-    if len(blobs) < 4:
-        return [
-            (w * 0.04, h * 0.03),
-            (w * 0.96, h * 0.03),
-            (w * 0.04, h * 0.97),
-            (w * 0.96, h * 0.97),
-        ]
-    corners = [
-        (0.0, 0.0),
-        (float(w), 0.0),
-        (0.0, float(h)),
-        (float(w), float(h)),
-    ]
-    used: set[int] = set()
-    found: list[tuple[float, float]] = []
-    for tx, ty in corners:
-        best_i = None
-        best_d = None
-        for i, (cx, cy, _area) in enumerate(blobs):
-            if i in used:
-                continue
-            d = (cx - tx) ** 2 + (cy - ty) ** 2
-            if best_d is None or d < best_d:
-                best_d = d
-                best_i = i
-        assert best_i is not None
-        used.add(best_i)
-        found.append((blobs[best_i][0], blobs[best_i][1]))
-    return found
-
-
 def _solve8(a: list[list[float]], b: list[float]) -> list[float]:
     n = 8
     m = [row[:] + [b[i]] for i, row in enumerate(a)]
@@ -188,79 +129,28 @@ def _perspective_coeffs(
     return _solve8(a, b)
 
 
-def _warp_to_canonical(photo: Image.Image) -> Image.Image:
-    gray = ImageOps.grayscale(photo.convert("RGB"))
-    if gray.size == (CANON_W, CANON_H):
-        return gray
-    probe = gray
-    if max(probe.size) > 1400:
-        probe = probe.copy()
-        probe.thumbnail((1400, 1400), Image.Resampling.BILINEAR)
-    bw = _binary(probe)
-    sx = gray.size[0] / probe.size[0]
-    sy = gray.size[1] / probe.size[1]
-    src = [(x * sx, y * sy) for x, y in _find_fiducials(bw)]
-    fids = fiducials()
-    dst = [(f.cx * OMR_PX_PER_MM, f.cy * OMR_PX_PER_MM) for f in fids]
-    coeffs = _perspective_coeffs(dst, src)
-    return gray.transform(
-        (CANON_W, CANON_H),
-        Image.Transform.PERSPECTIVE,
-        coeffs,
-        resample=Image.Resampling.BILINEAR,
-    )
-
-
-def _fill_ratio(im: Image.Image, x_mm: float, y_mm: float, r_mm: float = BUBBLE_R_MM) -> float:
-    r = r_mm * OMR_PX_PER_MM * 0.72
-    cx = x_mm * OMR_PX_PER_MM
-    cy = y_mm * OMR_PX_PER_MM
-    box = (int(cx - r), int(cy - r), int(cx + r), int(cy + r))
-    crop = im.crop(box)
-    if crop.size[0] < 2 or crop.size[1] < 2:
-        return 0.0
-    stat = ImageStat.Stat(ImageOps.grayscale(crop))
-    mean = stat.mean[0]
-    return max(0.0, min(1.0, (180 - mean) / 180))
-
-
-def _pick_option(scores: dict[str, float]) -> str:
-    if not scores:
-        return ""
-    ordered = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
-    best_k, best_v = ordered[0]
-    second = ordered[1][1] if len(ordered) > 1 else 0.0
-    if best_v < FILL_THRESHOLD:
-        return ""
-    if best_v - second < AMBIGUOUS_GAP:
-        return ""
-    return best_k
-
-
 def read_optical_form(
     image: Image.Image,
     *,
     question_count: int,
     groups: list[tuple[str, list[int]]] | None = None,
 ) -> dict:
-    """Fotoğraftan cevap haritası. Okul no baloncukları formda yok."""
-    canon = _warp_to_canonical(image)
+    """Fotoğraftan cevap haritası. Köşe kareleri yoksa `found` False döner."""
+    canon = omr_detect.locate(image, _dark_blobs, _otsu, _perspective_coeffs)
+    if canon is None:
+        return {"answers": {}, "student_no": "", "booklet_kind": "", "found": False}
     layout = build_bubble_layout(question_count, groups)
-    answers: dict[str, str] = {}
-    for n, opts in layout.centers.items():
-        scores = {
-            letter: _fill_ratio(canon, x, y, layout.radius)
-            for letter, (x, y) in opts.items()
-        }
-        picked = _pick_option(scores)
-        if picked:
-            answers[str(n)] = picked
-    kind_scores = {
-        letter: _fill_ratio(canon, x, y, 2.5)
-        for letter, (x, y) in booklet_kind_centers().items()
+    rows = {
+        str(n): omr_detect.row_scores(canon, opts, layout.radius)
+        for n, opts in layout.centers.items()
     }
-    booklet_kind = _pick_option(kind_scores)
-    return {"answers": answers, "student_no": "", "booklet_kind": booklet_kind}
+    kind = omr_detect.pick(omr_detect.row_scores(canon, booklet_kind_centers(), 2.5), 0.25)
+    return {
+        "answers": omr_detect.pick_all(rows),
+        "student_no": "",
+        "booklet_kind": kind,
+        "found": True,
+    }
 
 
 def render_canonical_form_png(

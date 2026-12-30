@@ -8,8 +8,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from content.models import PrintExam, PrintExamItem
 from content.svg_sanitize import sanitize_figure_svg
 
-from .grading import grade_print_exam, solution_media_urls
+from .grading import solution_media_urls
 from .karne_access import karne_key, scan_for_key
+from .karne_numbers import scan_report, solution_row
+from .print_options import resolved_print_options
 from .scan_ingest import scan_from_upload
 
 
@@ -20,17 +22,29 @@ def _published_exam(token: str) -> PrintExam:
     return exam
 
 
+def _karne_exam(request: HttpRequest, token: str) -> PrintExam:
+    """Yayında olmayan denemenin karnesini yalnızca panel kullanıcısı açar."""
+    user = request.user
+    if user.is_active and user.is_staff:
+        return get_object_or_404(PrintExam, public_token=token)
+    return _published_exam(token)
+
+
 def parent_scan(request: HttpRequest, token: str) -> HttpResponse:
     exam = _published_exam(token)
     error = ""
+    student_name = booklet_kind = ""
     if request.method == "POST":
         upload = request.FILES.get("form_photo")
         student_name = (request.POST.get("student_name") or "").strip()[:120]
+        booklet_kind = (request.POST.get("booklet_kind") or "").strip().upper()
         if not upload:
             error = "Formun fotoğrafını çekin veya yükleyin."
         else:
             try:
-                scan = scan_from_upload(exam, upload, student_name=student_name)
+                scan = scan_from_upload(
+                    exam, upload, student_name=student_name, booklet_kind=booklet_kind
+                )
             except ValueError as exc:
                 error = str(exc)
                 scan = None
@@ -46,16 +60,17 @@ def parent_scan(request: HttpRequest, token: str) -> HttpResponse:
         {
             "exam": exam,
             "error": error,
+            "student_name": student_name,
+            "booklet_kind": booklet_kind,
+            "has_ab": bool(resolved_print_options(exam).get("make_ab_booklets")),
         },
     )
 
 
 def parent_karne(request: HttpRequest, token: str, scan_key: str) -> HttpResponse:
-    exam = _published_exam(token)
+    exam = _karne_exam(request, token)
     scan = scan_for_key(exam, scan_key)
-    report = scan.topic_report or grade_print_exam(
-        exam, scan.answers or {}, booklet_kind=scan.booklet_kind or "A"
-    )
+    report = scan_report(exam, scan)
     return render(
         request,
         "print_exam/karne.html",
@@ -66,28 +81,24 @@ def parent_karne(request: HttpRequest, token: str, scan_key: str) -> HttpRespons
 def parent_solution(
     request: HttpRequest, token: str, scan_key: str, number: int
 ) -> HttpResponse:
-    exam = _published_exam(token)
+    exam = _karne_exam(request, token)
     scan = scan_for_key(exam, scan_key)
-    report = scan.topic_report or {}
     qrow = next(
-        (row for row in report.get("questions") or [] if row.get("number") == number),
+        (row for row in scan_report(exam, scan).get("questions") or [] if row.get("number") == number),
         None,
     )
-    lookup_no = (qrow or {}).get("item_number") or number
-    pid = (qrow or {}).get("public_id")
+    if qrow is None:
+        raise Http404()
+    lookup_no = qrow.get("item_number") or number
+    pid = qrow.get("public_id")
     item = get_object_or_404(
         PrintExamItem.objects.select_related(
-            "question", "question__topic", "question__topic__subject"
+            "question", "question__topic", "question__topic__subject", "question__scenario"
         ),
         exam=exam,
         **({"question__public_id": pid} if pid else {"number": lookup_no}),
     )
     q = item.question
-    report = scan.topic_report or {}
-    qrow = next(
-        (row for row in report.get("questions") or [] if row.get("number") == number),
-        None,
-    )
     media = solution_media_urls(q.solution or "")
     return render(
         request,
@@ -99,6 +110,7 @@ def parent_solution(
             "item": item,
             "question": q,
             "qrow": qrow,
+            "row": solution_row(q, qrow),
             "media_urls": media,
             "figure_svg": sanitize_figure_svg(q.solution_figure_svg or ""),
         },

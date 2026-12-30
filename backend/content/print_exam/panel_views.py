@@ -65,7 +65,8 @@ from .mix_profiles import profile_for_exam, profile_percents
 from .package_build import exam_package_info
 from .print_dpi import prepare_cover_upload_300dpi, prepare_question_image_300dpi
 from .print_options import print_options_from_post, resolved_print_options
-from .qr import qr_svg
+from .qr import base_url_fits, qr_svg
+from .scan_admin import scan_page
 from .sheets import booklet_sheet_plan, decorate_question_pages
 from .week_lock import PACKAGE_KEY, filter_questions, lock_message, package_of, split_ids
 
@@ -164,7 +165,11 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
             if excluded is not None:
                 opts["exclude_exam_ids"] = excluded
             obj.print_options = opts
-    obj.public_base_url = (request.POST.get("public_base_url") or "").strip()[:200]
+    base_url = (request.POST.get("public_base_url") or "").strip()[:200]
+    if base_url_fits(base_url):
+        obj.public_base_url = base_url
+    else:
+        messages.error(request, "Veli karekod adresi çok uzun; önceki adres korundu.")
     logo = request.FILES.get("optical_logo")
     if logo:
         obj.optical_logo = prepare_question_image_300dpi(logo, min_px=600)
@@ -366,7 +371,7 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             "mix_message": mix["message"],
             "print_options": resolved_print_options(exam),
             "scan_url": parent_scan_url(exam, request) if exam and exam.pk else "",
-            "scans": exam.scans.all()[:40] if exam and exam.pk else [],
+            **scan_page(exam, request),
             "answer_key_text": printed_key_text(exam) if exam and exam.pk else "",
             "gemini_ok": gemini_configured(),
             "max_questions": MAX_QUESTIONS,

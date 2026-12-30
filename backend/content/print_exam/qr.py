@@ -1,10 +1,13 @@
-"""Byte-mode QR (ECC M, sürüm 1–5) — harici paket yok, 100% K vektör/PNG."""
+"""Byte-mode QR (ECC M, sürüm 1–11) — harici paket yok, 100% K vektör/PNG."""
 
 from __future__ import annotations
 
+from functools import lru_cache
 from io import BytesIO
 
 from PIL import Image
+
+from .qr_ext import ALIGN_EXT, M_EXT, REMAINDER_EXT, version_cells
 
 # Sürüm → (data_codewords, ec_per_block, blocks)
 _M = {
@@ -13,6 +16,7 @@ _M = {
     3: (44, 26, 1),
     4: (64, 18, 2),
     5: (86, 24, 2),
+    **M_EXT,
 }
 
 _ALIGN = {
@@ -21,9 +25,10 @@ _ALIGN = {
     3: (22,),
     4: (26,),
     5: (30,),
+    **ALIGN_EXT,
 }
 
-_REMAINDER = {1: 0, 2: 7, 3: 7, 4: 7, 5: 7}
+_REMAINDER = {1: 0, 2: 7, 3: 7, 4: 7, 5: 7, **REMAINDER_EXT}
 
 _EXP = [0] * 512
 _LOG = [0] * 256
@@ -58,7 +63,7 @@ def _rs_generator(nsym: int) -> list[int]:
             nxt[j] ^= _gf_mul(c, _EXP[i])
             nxt[j + 1] ^= c
         g = nxt
-    return g
+    return g[::-1]
 
 
 def _rs_encode(data: list[int], nsym: int) -> list[int]:
@@ -75,15 +80,24 @@ def _rs_encode(data: list[int], nsym: int) -> list[int]:
 def _capacity_bytes(version: int) -> int:
     data_cw = _M[version][0]
     # mode(4) + count(8) + terminator(4) ≈ 2 bytes overhead; pad rest
-    return data_cw - 2
+    return data_cw - (3 if version >= 10 else 2)
+
+
+# "/optik/<en çok 16 karakter>/" payı düşülmüş en uzun veli kök adresi (bayt).
+MAX_QR_BYTES = _capacity_bytes(max(_M))
+MAX_BASE_URL = MAX_QR_BYTES - 24
+
+
+def base_url_fits(url: str) -> bool:
+    return len((url or "").encode("utf-8")) <= MAX_BASE_URL
 
 
 def _choose_version(payload: bytes) -> int:
     n = len(payload)
-    for v in range(1, 6):
+    for v in sorted(_M):
         if n <= _capacity_bytes(v):
             return v
-    raise ValueError("Karekod metni sürüm 5 kapasitesini aşıyor.")
+    raise ValueError("Karekod metni sürüm 11 kapasitesini aşıyor.")
 
 
 def _encode_data(payload: bytes, version: int) -> list[int]:
@@ -95,7 +109,7 @@ def _encode_data(payload: bytes, version: int) -> list[int]:
             bits.append((value >> i) & 1)
 
     push(0b0100, 4)
-    push(len(payload), 8)
+    push(len(payload), 16 if version >= 10 else 8)
     for b in payload:
         push(b, 8)
     push(0, min(4, data_cw * 8 - len(bits)))
@@ -177,14 +191,11 @@ def _reserved(version: int) -> list[list[bool]]:
     mark(6, 0, 1, n)
     mark(0, 6, n, 1)
     for pos in _ALIGN[version]:
-        centers = [6, pos] if pos else [6]
-        if pos:
-            centers = [6, pos]
+        centers = [6, *_ALIGN[version]]
+        last = centers[-1]
         for cy in centers:
             for cx in centers:
-                if (cx == 6 and cy == 6) or (cx == 6 and cy == n - 7) or (
-                    cx == n - 7 and cy == 6
-                ):
+                if (cx, cy) in {(6, 6), (6, last), (last, 6)}:
                     continue
                 mark(cx - 2, cy - 2, 5, 5)
     mark(0, 8, 9, 1)
@@ -192,6 +203,8 @@ def _reserved(version: int) -> list[list[bool]]:
     mark(n - 8, 8, 8, 1)
     mark(8, n - 8, 1, 8)
     mark(8, 8, 1, 1)
+    for x, y, _bit in version_cells(version, n):
+        r[y][x] = True
     return r
 
 
@@ -236,7 +249,7 @@ def _apply_format(grid: list[list[int]], mask: int) -> None:
     for i in range(n - 7, n):
         coords_b.append((8, i))
     for i in range(15):
-        bit = (bits >> (14 - i)) & 1
+        bit = (bits >> i) & 1
         x, y = coords_a[i]
         grid[y][x] = bit
         x, y = coords_b[i]
@@ -310,11 +323,11 @@ def _blank_grid(version: int) -> tuple[list[list[int]], list[list[bool]]]:
     n_mod = n
     for cy in positions:
         for cx in positions:
-            if (cx <= 8 and cy <= 8) or (cx <= 8 and cy >= n_mod - 9) or (
-                cx >= n_mod - 9 and cy <= 8
-            ):
+            if (cx, cy) in {(6, 6), (6, n_mod - 7), (n_mod - 7, 6)}:
                 continue
             _place_align(grid, cx, cy)
+    for x, y, bit in version_cells(version, n):
+        grid[y][x] = bit
     return grid, reserved
 
 
@@ -348,6 +361,11 @@ def _place_data(grid: list[list[int]], reserved: list[list[bool]], codewords: li
 
 
 def qr_matrix(text: str) -> list[list[int]]:
+    return [list(row) for row in _qr_matrix(text)]
+
+
+@lru_cache(maxsize=64)
+def _qr_matrix(text: str):
     payload = text.encode("utf-8")
     version = _choose_version(payload)
     data = _encode_data(payload, version)

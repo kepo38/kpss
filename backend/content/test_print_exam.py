@@ -415,7 +415,7 @@ class PrintExamFlowTests(TestCase):
         exam.save(update_fields=["is_published"])
         png = BytesIO()
         render_canonical_form_png(
-            question_count=2, filled={1: "A", 2: "B"}, student_no="0001"
+            question_count=2, filled={1: "A", 2: "B"}, student_no="0001", booklet_kind="A"
         ).save(png, format="PNG")
         upload = SimpleUploadedFile("form.png", png.getvalue(), content_type="image/png")
         post = self.client.post(

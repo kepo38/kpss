@@ -1,0 +1,33 @@
+/* Veli çözüm sayfası: soru, çizim ve şıklar. */
+.bar { overflow-x: auto; line-height: 1.5; }
+.bar + .bar { margin-top: 12px; }
+.bar [data-math] > p { margin: 0 0 6px; }
+.bar [data-math] > p:last-child { margin-bottom: 0; }
+.pe-blank-line { height: 0.7em; }
+.q-stem[hidden], .q-images[hidden], .q-image[hidden] { display: none; }
+.q-scenario { font-style: italic; border-left: 3px solid #c9c4b8; padding-left: 10px; margin-bottom: 10px; }
+.q-images, .q-figure, .q-map { margin: 10px 0; }
+.q-images.has-two { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.q-images.has-two > .q-image { flex: 1 1 160px; min-width: 0; }
+.q-image img, .q-figure svg, .q-map img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.q-stem-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.q-stem-table th, .q-stem-table td { border: 1px solid #888; padding: 4px 8px; text-align: left; }
+
+.q-options { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.q-options[hidden] { display: none; }
+.q-options.is-row { display: flex; flex-wrap: wrap; }
+.q-options.is-grid { grid-template-columns: 1fr 1fr; }
+.q-options li { display: flex; gap: 8px; align-items: flex-start; padding: 4px 8px; border-radius: 8px; min-width: 0; }
+.q-options.is-row li { white-space: nowrap; }
+.q-options .let { font-weight: 700; color: var(--accent); }
+.q-options .opt-text { min-width: 0; flex: 1; }
+.q-options img { max-width: calc(100% - 32px); max-height: 120px; height: auto; }
+.q-options li.is-correct { background: #e3f3e8; }
+.q-options li.is-correct .let { color: #1b6b3a; }
+.q-options li.is-given { background: #fbe9e9; }
+.q-options li.is-given .let { color: #9a2f2f; }
+
+.q-opt-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.q-opt-table th, .q-opt-table td { border: 1px solid #888; padding: 6px 8px; text-align: left; overflow-wrap: anywhere; }
+.q-opt-table th.q-opt-corner { border: 0; }
+.q-opt-table td.q-opt-let { width: 2.6em; font-weight: 700; color: var(--accent); white-space: nowrap; }

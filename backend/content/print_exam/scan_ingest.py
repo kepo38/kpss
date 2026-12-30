@@ -14,6 +14,7 @@ from .exam_guard import missing_answers
 from .grading import grade_print_exam
 from .omr import read_optical_form
 from .print_options import resolved_print_options
+from .scan_admin import name_from_file
 
 MAX_BULK_FILES = 40
 
@@ -74,16 +75,43 @@ def save_scan(
     return scan
 
 
-def scan_from_upload(exam: PrintExam, upload, *, student_name: str = "") -> PrintExamScan:
+def checked_read(result: dict) -> dict:
+    if not result.get("found", True):
+        raise ValueError(
+            "Optik form bulunamadı. Formun dört siyah köşe karesi de görünecek şekilde yeniden çekin."
+        )
+    return result
+
+
+def scan_from_upload(
+    exam: PrintExam, upload, *, student_name: str = "", booklet_kind: str = "",
+    fallback_kind: str = "",
+) -> PrintExamScan:
     if missing_answers(exam):
         raise ValueError("Bu denemenin cevap anahtarı henüz tamamlanmadı. Lütfen daha sonra deneyin.")
     try:
         upload.seek(0)
         image = Image.open(upload)
         image.load()
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         raise ValueError("Fotoğraf okunamadı. Dört köşe karesi görünsün.") from exc
-    result = read_form_image(exam, image)
+    result = checked_read(read_form_image(exam, image))
+    if not result.get("answers"):
+        raise ValueError(
+            "Formda işaretli cevap okunamadı. Daha aydınlık bir yerde, net bir fotoğraf çekin."
+        )
+    detected = (result.get("booklet_kind") or "").upper()
+    chosen = (booklet_kind or "").upper()
+    chosen = chosen if chosen in {"A", "B"} else ""
+    if resolved_print_options(exam).get("make_ab_booklets"):
+        if detected and chosen and detected != chosen:
+            raise ValueError(
+                f"Formda {detected} kitapçığı işaretli ama {chosen} seçildi. Kitapçık türünü kontrol edin."
+            )
+        if not chosen and fallback_kind in {"A", "B"}:
+            chosen = fallback_kind
+        if not detected and not chosen:
+            raise ValueError("Kitapçık türü okunamadı. A veya B kitapçığını seçip yeniden deneyin.")
     return save_scan(
         exam,
         answers=result.get("answers") or {},
@@ -91,17 +119,25 @@ def scan_from_upload(exam: PrintExam, upload, *, student_name: str = "") -> Prin
         student_name=student_name,
         image=image,
         upload=upload,
-        booklet_kind=resolved_scan_booklet_kind(exam, result.get("booklet_kind") or ""),
+        booklet_kind=resolved_scan_booklet_kind(exam, detected or chosen),
     )
 
 
-def bulk_scan_uploads(exam: PrintExam, files) -> tuple[int, list[str]]:
+def bulk_scan_uploads(exam: PrintExam, files, booklet_kind: str = "") -> tuple[int, list[str]]:
     ok = 0
     errors: list[str] = []
-    for upload in list(files)[:MAX_BULK_FILES]:
+    files = list(files)
+    if len(files) > MAX_BULK_FILES:
+        return 0, [
+            f"Tek seferde en fazla {MAX_BULK_FILES} form okunur; {len(files)} dosya seçildi. "
+            "Hiçbiri okunmadı, dosyaları bölerek yükleyin."
+        ]
+    for upload in files:
         name = getattr(upload, "name", "dosya") or "dosya"
         try:
-            scan_from_upload(exam, upload)
+            scan_from_upload(
+                exam, upload, student_name=name_from_file(name), fallback_kind=booklet_kind
+            )
             ok += 1
         except Exception as exc:
             errors.append(f"{name}: {str(exc)[:160]}")

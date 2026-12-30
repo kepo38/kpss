@@ -60,8 +60,8 @@
           </div>
           <div class="hint" style="margin:4px 0 0;">
             {{ t.subject }}{% if t.unit and t.unit != t.name %} · {{ t.unit }}{% endif %} · {{ t.correct }}/{{ t.total }} doğru · Net {{ t.net }}
-            {% if t.wrong_numbers %}
-            · eksik: {% for n in t.wrong_numbers %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}
+            {% if t.wrong_local %}
+            · eksik: {{ t.wrong_local|join:", " }}
             {% endif %}
           </div>
           <div class="track"><span style="width:{{ t.percent }}%"></span></div>
@@ -78,7 +78,7 @@
           {% if q.outcome != "correct" %}
           <div class="sol-row">
             <div>
-              <strong>{{ q.number }}.</strong>
+              <strong>{% if q.subject %}{{ q.subject }} {% endif %}{{ q.local_number }}.</strong>
               {{ q.topic }}
               <span class="{% if q.outcome == 'wrong' %}bad{% else %}blank{% endif %}">
                 {% if q.outcome == "wrong" %}Yanlış ({{ q.given }} → {{ q.correct }}){% else %}Boş{% endif %}
@@ -96,7 +96,7 @@
       </div>
     </section>
 
-    <p class="hint"><a href="{% url 'print_exam_parent_scan' exam.public_token %}">Başka form oku</a></p>
+    {% if exam.is_published %}<p class="hint"><a href="{% url 'print_exam_parent_scan' exam.public_token %}">Başka form oku</a></p>{% endif %}
   </main>
 </body>
 </html>

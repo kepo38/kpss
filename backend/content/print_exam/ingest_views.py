@@ -20,6 +20,7 @@ from .key_parser import AnswerKeyError
 from .key_upload import key_from_bytes, key_from_text
 from .pdf_ingest import ingest_upload
 from .pdf_pages import MAX_INLINE_PDF
+from .scan_admin import bulk_error_messages
 from .scan_ingest import bulk_scan_uploads
 
 staff_required = user_passes_test(lambda u: u.is_active and u.is_staff)
@@ -157,9 +158,9 @@ def panel_print_exam_bulk_scan(request: HttpRequest, exam_id: int) -> HttpRespon
     if not files:
         messages.error(request, "En az bir optik form fotoğrafı seçin.")
         return redirect("panel_print_exam_edit", exam_id=exam.pk)
-    ok, errors = bulk_scan_uploads(exam, files)
+    ok, errors = bulk_scan_uploads(exam, files, (request.POST.get("booklet_kind") or "").upper())
     if ok:
         messages.success(request, f"{ok} form okundu.")
-    for err in errors[:8]:
+    for err in bulk_error_messages(errors):
         messages.error(request, err)
     return redirect("panel_print_exam_edit", exam_id=exam.pk)
