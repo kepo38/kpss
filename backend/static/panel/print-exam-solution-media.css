@@ -1,0 +1,31 @@
+/* Öğretmen çözüm sayfasındaki çözüm görseli ve çizimi. */
+.pe-sol-media {
+  margin: 2.2mm 0 0;
+  padding: 2.4mm var(--sol-pad);
+  border: 0.75pt solid var(--sol-line);
+  border-radius: 2.4mm;
+  background: #fdfbf6;
+}
+.pe-sol-media.is-alone {
+  border-top: 1.6pt solid var(--sol-gold);
+}
+.pe-sol-media.is-alone::before {
+  content: "Çözüm";
+  display: block;
+  margin-bottom: 1mm;
+  color: var(--sol-navy);
+  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  font-size: 8.5pt;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.pe-sol-media .q-sol-image img,
+.pe-sol-media .q-figure svg {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 60mm;
+  margin: 0 auto;
+}
+.pe-sol-media .q-figure { margin: 0; }

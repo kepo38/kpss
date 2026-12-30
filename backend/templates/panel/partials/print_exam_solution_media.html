@@ -1,0 +1,1 @@
+{% if row.solution_image or row.solution_svg %}<div class="pe-sol-media{% if not row.solution %} is-alone{% endif %}">{% if row.solution_image %}<div class="q-sol-image"><img src="{{ row.solution_image }}" alt="Çözüm görseli"></div>{% endif %}{% if row.solution_svg %}<div class="q-figure">{{ row.solution_svg|safe }}</div>{% endif %}</div>{% endif %}

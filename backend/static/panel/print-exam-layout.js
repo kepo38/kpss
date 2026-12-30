@@ -24,12 +24,16 @@
   }
 
   function post(body) {
-    return fetch(url, {
+    var request = fetch(url, {
       method: "POST",
       credentials: "same-origin",
       headers: csrfHeaders(),
       body: JSON.stringify(body),
     }).then(function (res) { return res.json(); });
+    if (window.PePrintReady && (body.action === "move" || body.action === "place")) {
+      return window.PePrintReady.track(request, function (d) { return !!(d && d.ok); });
+    }
+    return request;
   }
 
   function syncParent(ids) {

@@ -409,6 +409,8 @@ def panel_print_exam_booklet(request: HttpRequest, exam_id: int) -> HttpResponse
     key_rows = []
     solution_rows = []
     if options["include_answer_key"] or options["include_solutions"]:
+        from .solution_extra import solution_media
+
         for row in rows:
             letter = letter_for(
                 exam, row.get("item_number") or row["number"], row["question"].correct_option
@@ -430,6 +432,7 @@ def panel_print_exam_booklet(request: HttpRequest, exam_id: int) -> HttpResponse
                     "stem": full_stem,
                     "letter": letter or "—",
                     "solution": row["question"].solution,
+                    **solution_media(row["question"]),
                 }
             )
     float_map = floats_by_page(exam, kind)

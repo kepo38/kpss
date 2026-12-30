@@ -238,18 +238,20 @@
         window.PeOversize.refit(cols, left);
       } else if (cols && left && right) {
         var limit = colLimit(cols);
-        while (left.children.length > 1 && colOverflows(left, limit)) {
-          var fromLeft = left.lastElementChild;
-          left.removeChild(fromLeft);
-          right.insertBefore(fromLeft, right.firstChild);
-        }
-        if (right.children.length > 1 && colOverflows(right, limit)) {
-          var spilled = right.lastElementChild;
-          right.removeChild(spilled);
-          var cont = makeContinuationSheet(last, bannerOf(last), 99);
+        var spilled = window.PeLastPage ? window.PeLastPage.settle(left, right, limit, colOverflows) : [];
+        if (spilled.length) {
+          var cont = makeContinuationSheet(last, bannerOf(last), 99 + sheets.length);
           last.after(cont);
           var nextPair = ensureFlowColumns(cont);
-          nextPair.left.appendChild(spilled);
+          var target = nextPair.left;
+          spilled.forEach(function (block) {
+            target.appendChild(block);
+            if (target === nextPair.left && target.children.length > 1 &&
+                colOverflows(target, colLimit(nextPair.cols))) {
+              target = nextPair.right;
+              target.appendChild(block);
+            }
+          });
           renumber(doneEl);
           return;
         }
@@ -437,7 +439,7 @@
       triggerBtn.disabled = true;
       triggerBtn.textContent = "Sıralanıyor…";
     }
-    fetch(boot.layoutUrl, {
+    var request = fetch(boot.layoutUrl, {
       method: "POST",
       credentials: "same-origin",
       headers: {
@@ -448,7 +450,11 @@
     })
       .then(function (res) {
         return res.json();
-      })
+      });
+    if (window.PePrintReady) {
+      request = window.PePrintReady.track(request, function (d) { return !!(d && d.ok && d.changed); });
+    }
+    request
       .then(function (data) {
         if (!data || !data.ok) {
           if (triggerBtn) {
@@ -485,16 +491,26 @@
         requestAutoPack(true, packBtn);
       });
     }
+    var gate = window.PePrintReady;
+    var release = gate ? gate.hold() : function () {};
     whenReady(function () {
-      run();
-      if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(function () {
-          run();
-          requestAutoPack(false, null);
-        });
-      } else {
-        requestAutoPack(false, null);
+      try {
+        run();
+      } catch (err) {
+        release();
+        throw err;
       }
+      var images = gate ? gate.imagesLoaded(10000) : Promise.resolve(false);
+      images
+        .then(function (waited) {
+          if (waited) run();
+          return document.fonts && document.fonts.ready;
+        })
+        .then(function () {
+          if (document.fonts && document.fonts.ready) run();
+          requestAutoPack(false, null);
+        })
+        .finally(release);
     });
   }
 

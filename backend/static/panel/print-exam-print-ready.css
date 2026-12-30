@@ -1,0 +1,18 @@
+#print-booklet:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* Tarayıcı menüsünden erken yazdırılırsa eski sıralı kitapçık çıkmasın. */
+@media print {
+  html.pe-print-busy body > * {
+    display: none !important;
+  }
+  html.pe-print-busy body::before {
+    content: "Kitapçık henüz hazırlanıyor. Bu pencereyi kapatıp birkaç saniye sonra yeniden yazdırın.";
+    display: block;
+    padding: 30mm 20mm;
+    font: 14pt Arial, sans-serif;
+    color: #000;
+  }
+}

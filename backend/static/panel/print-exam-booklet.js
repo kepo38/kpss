@@ -275,6 +275,7 @@
         window.peQImageFlush ? window.peQImageFlush() : Promise.resolve(),
       ]);
       flush.finally(function () {
+        if (window.PePrintReady && window.PePrintReady.isBusy()) return;
         window.print();
       });
     });
