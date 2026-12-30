@@ -16,6 +16,7 @@ from django.views.decorators.http import require_POST
 from content.models import PrintExam, PrintExamItem
 from content.ocr_gemini import gemini_configured
 
+from . import form_sync
 from .answer_key import letter_for
 from .exam_guard import (
     ORDER_LOCK_MESSAGE,
@@ -109,7 +110,7 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
     obj.instruction = (request.POST.get("instruction") or "").strip()
     if request.POST.get("print_options_present") == "1":
         previous = obj.print_options if isinstance(obj.print_options, dict) else {}
-        obj.print_options = print_options_from_post(request.POST)
+        obj.print_options = print_options_from_post(request.POST, obj.grade)
         if package:
             obj.print_options[PACKAGE_KEY] = package
         hidden = previous.get("hidden_images")
@@ -230,11 +231,14 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
         previous_ab = bool(previous_opts.get("make_ab_booklets"))
         previous_grade = int(exam.grade or 4) if exam and exam.pk else None
         snap = lock_snapshot(exam)
+        saved = form_sync.saved_copy(exam)
         exam = _exam_from_post(request, exam)
+        raw_ids = form_sync.form_ids(exam, request.POST, _parse_ids(request.POST.get("question_ids") or ""))
+        grade_changed = previous_grade is not None and (3 if previous_grade == 3 else 4) != (
+            3 if int(exam.grade or 4) == 3 else 4
+        )
         if snap:
-            tried = hold_locked_order(
-                exam, snap, action, _parse_ids(request.POST.get("question_ids") or "")
-            )
+            tried = hold_locked_order(exam, snap, action, raw_ids)
             if exam.title:
                 exam.save()
                 if tried:
@@ -242,22 +246,25 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
                 else:
                     messages.success(request, "Kaydedildi.")
                 return redirect("panel_print_exam_edit", exam_id=exam.pk)
-        elif previous_grade is not None and (3 if previous_grade == 3 else 4) != (
-            3 if int(exam.grade or 4) == 3 else 4
-        ):
+        elif grade_changed:
             opts = dict(exam.print_options) if isinstance(exam.print_options, dict) else {}
-            for key in ("subject_order", "included_subjects", "subject_counts"):
+            for key in ("subject_order", "included_subjects", "subject_counts", "exclude_exam_ids"):
                 opts.pop(key, None)
             exam.print_options = opts
+        if grade_changed:
+            raw_ids = form_sync.usable_ids(exam, raw_ids)
         if not exam.title:
             messages.error(request, "Deneme adı gerekli.")
         else:
-            exam.save()
             if action in {"autofill", "autofill_all"}:
+                exam.save()
                 slug = (request.POST.get("autofill_subject") or "").strip() or None
                 if action == "autofill_all":
                     slug = None
-                ids = autofill_question_ids(exam, slug, "A")
+                chosen = None
+                if grade_changed or form_sync.has_base(request.POST):
+                    chosen = form_sync.usable_ids(exam, raw_ids)
+                ids = autofill_question_ids(exam, slug, "A", chosen)
                 n = replace_questions_preserving_key(exam, ids)
                 messages.success(request, f"Havuzdan dolduruldu · {n} soru.")
                 report = mix_report_for_ids(ids, profile_for_exam(exam))
@@ -274,7 +281,7 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             ids = drop_questions_used_in_exams(
                 drop_excluded_subject_ids(
                     normalize_subject_order(
-                        _parse_ids(request.POST.get("question_ids") or ""), order
+                        raw_ids, order
                     ),
                     included_subjects_for_exam(exam),
                 ),
@@ -288,13 +295,23 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             report = mix_report_for_ids(ids, profile_for_exam(exam))
             if ids and not report["ok"]:
                 messages.error(request, report["message"])
+                if request.FILES:
+                    messages.error(request, "Yüklediğiniz görseller kaydedilmedi; yeniden seçin.")
+                form_sync.discard_unsaved(exam, saved)
                 posted_ids = ids
             else:
+                exam.save()
+                dropped = len(form_sync.stored_ids(exam)) if grade_changed else 0
                 if ids:
                     n = replace_questions_preserving_key(exam, ids)
                     messages.success(request, f"Kaydedildi · {n} soru numaralandı.")
+                elif dropped or (form_sync.has_base(request.POST) and form_sync.stored_ids(exam)):
+                    replace_questions_preserving_key(exam, [])
+                    messages.success(request, "Kaydedildi · denemede soru kalmadı.")
                 else:
                     messages.success(request, "Kaydedildi.")
+                if dropped:
+                    messages.success(request, f"Sınıf değiştiği için önceki sınıfın {dropped} sorusu çıkarıldı.")
                 if action == "save":
                     return redirect("panel_print_exam_edit", exam_id=exam.pk)
     if exam and exam.pk:
@@ -357,6 +374,7 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             "pool": pool,
             "selected_ids": selected_ids,
             "posted_id_text": posted_id_text,
+            **form_sync.form_context(exam, request),
             "subjects": subjects,
             "subject_order": subject_order_rows(exam),
             "subject_order_value": ",".join(subject_order_for_exam(exam)),

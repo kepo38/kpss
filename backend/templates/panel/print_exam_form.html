@@ -30,6 +30,7 @@
 <form class="form" method="post" id="print-exam-form" enctype="multipart/form-data">
   {% csrf_token %}
   <input type="hidden" name="action" value="save">
+  <input type="hidden" name="base_ids" value="{{ base_ids }}">
   <label>Deneme adı *
     <input type="text" name="title" required maxlength="200"
       value="{{ exam.title|default:'' }}"
@@ -304,6 +305,7 @@
 <script src="{% static 'panel/print-exam-form.js' %}?v=4"></script>
 <script src="{% static 'panel/print-exam-assemble.js' %}?v=6"></script>
 <script src="{% static 'panel/print-exam-difficulty.js' %}?v=4"></script>
+<script src="{% static 'panel/print-exam-form-sync.js' %}?v=1" data-grade="{{ saved_grade }}"></script>
 <script src="{% static 'panel/print-exam-option-render.js' %}?v=1"></script>
 <script src="{% static 'panel/print-exam-pick-preview.js' %}?v=4"></script>
 {% endblock %}

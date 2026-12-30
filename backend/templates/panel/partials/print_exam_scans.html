@@ -1,5 +1,13 @@
 <section id="karneler" style="margin-top:28px;">
   <h2 style="font-size:1.15rem;">Okunan karneler{% if scan_pager.paginator.count %} ({{ scan_pager.paginator.count }}){% endif %}</h2>
+  {% if scan_pager.paginator.count %}
+  <form method="post" action="{% url 'panel_print_exam_regrade' exam.id %}" style="margin:0 0 12px;"
+    onsubmit="return confirm('{{ scan_pager.paginator.count }} karne güncel cevap anahtarıyla yeniden puanlansın mı? Velilerin gördüğü sonuçlar değişebilir.');">
+    {% csrf_token %}
+    <button class="btn btn-ghost" type="submit">Yeniden puanla</button>
+    <span class="hint">Cevap anahtarını düzelttiyseniz tüm karneleri günceller.</span>
+  </form>
+  {% endif %}
   <div class="list">
     {% for s in scans %}
     <div class="row">

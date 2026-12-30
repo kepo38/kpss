@@ -36,7 +36,8 @@
     if (!ids || !window.parent || window.parent === window) return;
     try {
       var ta = window.parent.document.getElementById("print-exam-ids");
-      if (ta) ta.value = ids.join("\n");
+      if (window.parent.peSyncIds) window.parent.peSyncIds(ids);
+      else if (ta) ta.value = ids.join("\n");
     } catch (err) {}
   }
 

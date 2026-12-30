@@ -384,11 +384,23 @@ def _ids_by_subject(exam: PrintExam | None) -> dict[str, list[str]]:
     return grouped
 
 
+def _group_ids(exam: PrintExam, public_ids: list[str]) -> dict[str, list[str]]:
+    grouped = {slug: [] for slug in _slugs_for(exam_grade(exam))}
+    slugs = dict(
+        Question.objects.filter(public_id__in=public_ids).values_list("public_id", "topic__subject__slug")
+    )
+    for pid in dict.fromkeys(public_ids):
+        if pid in slugs:
+            grouped.setdefault(slugs[pid], []).append(pid)
+    return grouped
+
+
 def autofill_question_ids(
-    exam: PrintExam, subject_slug: str | None = None, current_kind: str = "A"
+    exam: PrintExam, subject_slug: str | None = None, current_kind: str = "A",
+    selected: list[str] | None = None,
 ) -> list[str]:
     """Seçili soruları korur; eksik kotayı yayınlı havuzdan tamamlar. Dönüş A sırasıdır."""
-    grouped = _ids_by_subject(exam)
+    grouped = _ids_by_subject(exam) if selected is None else _group_ids(exam, selected)
     if (current_kind or "A").upper() == "B":
         for slug, ids in list(grouped.items()):
             grouped[slug] = list(reversed(ids))
