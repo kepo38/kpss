@@ -1,0 +1,7 @@
+{% if card.more_count %}
+<div class="pe-pick-more" data-pick-more data-offset="{{ card.more_offset }}" data-usage="{{ card.more_usage }}" data-url="{% url 'panel_print_exam_pick_more' %}?ders={{ card.slug }}&amp;{% if exam.pk %}exam={{ exam.pk }}{% else %}sinif={{ ilkokul_grade }}{% endif %}">
+  <input type="text" data-pick-search placeholder="Bu dersin tüm sorularında ara" aria-label="{{ card.name }} sorularında ara" autocomplete="off">
+  <button class="btn btn-ghost" type="button" data-pick-load>Daha fazla göster</button>
+  <span class="hint" data-pick-status aria-live="polite"></span>
+</div>
+{% endif %}

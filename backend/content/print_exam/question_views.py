@@ -352,14 +352,16 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
         subjects,
         pool_today,
     )
-    questions = list(qs[:300])
-    _attach_pool_usage(questions)
+    from .pool_paging import pool_page
+
+    paging = pool_page(request, qs)
+    _attach_pool_usage(paging["questions"])
     return render(
         request,
         "panel/print_exam_questions.html",
         {
             "page_title": "3. sınıf soru havuzu" if grade == 3 else "İlkokul soru havuzu",
-            "questions": questions,
+            **paging,
             "subjects": subjects,
             "topics": topics,
             "selected_subject_id": selected_subject_id,
@@ -376,7 +378,6 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
             "pool_soru_href": _pool_href(
                 grade, selected_subject_id, today_only=pool_today
             ),
-            "question_count": qs.count(),
             "pool_question_total": ilkokul_questions(grade).count(),
             "ilkokul_grade": grade,
             "sinif_qs": _sinif_qs(grade),

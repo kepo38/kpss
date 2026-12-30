@@ -1,0 +1,31 @@
+.pe-pool-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+}
+.pe-pick-more {
+  display: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.pe-subject-card.is-open .pe-pick-more { display: flex; }
+.pe-pick-more input[type="text"] {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--hairline, rgba(255, 255, 255, 0.15));
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.pe-pick-more [hidden] { display: none; }
+.pe-subject-pick label.check.is-filtered { display: none; }

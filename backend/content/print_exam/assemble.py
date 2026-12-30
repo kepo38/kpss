@@ -330,17 +330,16 @@ def subject_cards(
     included = set(included_subjects_for_exam(exam))
     blocked = public_ids_used_in_exams(exclude_exam_ids_for_exam(exam))
     current_id = getattr(exam, "pk", None) if exam is not None else None
-    packaged = package_of(exam) is not None
+    from .pick_more import first_page
+
     for slug in subject_order_for_exam(exam):
         name = names[slug]
         target = counts.get(slug, target_map[slug])
         rows = filter_questions(exam, _published_for_slug(slug))
         available = [question for question in rows if question.public_id not in blocked]
-        held = [question for question in rows if question.public_id in blocked]
-        pool = (available + held)[:80]
-        if packaged and len(available) > 80:
-            kept_ids = {q.public_id for q in selected_by_slug.get(slug) or []}
-            pool = sorted(available, key=lambda q: q.public_id not in kept_ids)[:80]
+        pool, more = first_page(
+            rows, selected_by_slug.get(slug) or [], lambda ids: _usage_exam_ids(ids, current_id)
+        )
         # Denemede olup sonradan yayından kalkan soru seçili kalsın.
         pool = [q for q in selected_by_slug.get(slug) or [] if not q.is_published] + pool
         usage = _usage_exam_ids([question.id for question in pool], current_id)
@@ -364,6 +363,7 @@ def subject_cards(
                 "pool_short": max(0, target - pool_count) if on else 0,
                 "questions": pool,
                 "selected_ids": selected_ids if on else set(),
+                **more,
             }
         )
     return cards

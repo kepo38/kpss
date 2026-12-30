@@ -1,0 +1,7 @@
+{% if pool_pager.has_other_pages %}
+<nav class="pe-pool-pager" aria-label="Havuz sayfaları">
+  {% if pool_prev %}<a class="btn btn-ghost" href="{{ pool_prev }}">Önceki</a>{% endif %}
+  <span class="hint">Sayfa {{ pool_pager.number }} / {{ pool_pager.paginator.num_pages }} · {{ pool_pager.start_index }}–{{ pool_pager.end_index }} arası gösteriliyor</span>
+  {% if pool_next %}<a class="btn btn-ghost" href="{{ pool_next }}">Sonraki</a>{% endif %}
+</nav>
+{% endif %}

@@ -1,0 +1,7 @@
+{% for q in card.questions %}
+        <label class="check"{% if q.public_id in card.blocked_ids %} hidden{% endif %}>
+          <input type="checkbox" data-pid="{{ q.public_id }}" data-qid="{{ q.id }}" data-slug="{{ card.slug }}" data-difficulty="{{ q.difficulty }}" data-stem="{{ q.stem|truncatechars:70 }}" data-used-exams="{{ q.used_exam_ids }}" {% if q.public_id in card.selected_ids and q.public_id not in card.blocked_ids %}checked{% endif %} {% if not card.included or q.public_id in card.blocked_ids %}disabled{% endif %}>
+          <span>{{ q.topic.name }} — {{ q.stem|truncatechars:90 }}</span>
+          <span class="badge difficulty-{{ q.difficulty }}" data-level="{{ q.difficulty }}">{{ q.get_difficulty_display }}</span>
+        </label>
+{% endfor %}

@@ -165,16 +165,11 @@
         <button class="btn btn-ghost" type="submit" name="action" value="autofill" onclick="this.form.autofill_subject.value='{{ card.slug }}'">Otomatik doldur</button>
         <button class="btn btn-ghost" type="button" data-pick>Kendim seçeyim</button>
       </div>
+      {% include "panel/partials/print_exam_pick_more.html" %}
       <div class="pe-subject-pick">
-        {% for q in card.questions %}
-        <label class="check"{% if q.public_id in card.blocked_ids %} hidden{% endif %}>
-          <input type="checkbox" data-pid="{{ q.public_id }}" data-qid="{{ q.id }}" data-slug="{{ card.slug }}" data-difficulty="{{ q.difficulty }}" data-stem="{{ q.stem|truncatechars:70 }}" data-used-exams="{{ q.used_exam_ids }}" {% if q.public_id in card.selected_ids and q.public_id not in card.blocked_ids %}checked{% endif %} {% if not card.included or q.public_id in card.blocked_ids %}disabled{% endif %}>
-          <span>{{ q.topic.name }} — {{ q.stem|truncatechars:90 }}</span>
-          <span class="badge difficulty-{{ q.difficulty }}" data-level="{{ q.difficulty }}">{{ q.get_difficulty_display }}</span>
-        </label>
-        {% empty %}
+        {% if card.questions %}{% include "panel/partials/print_exam_pick_rows.html" %}{% else %}
         <p class="hint">{% if package %}Bu derste {{ package.weeks }} kapsamına uyan yayınlı soru yok.{% else %}Bu derste yayınlı soru yok.{% endif %} <a href="{% url 'panel_print_exam_question_new' %}{% if exam and exam.pk %}?exam={{ exam.pk }}{% if ilkokul_grade == 3 %}&amp;sinif=3{% endif %}{% else %}{{ sinif_qs }}{% endif %}">Soru hazırla</a>.</p>
-        {% endfor %}
+        {% endif %}
       </div>
     </article>
     {% endfor %}
@@ -303,7 +298,9 @@
 {% include "panel/partials/print_exam_scans.html" %}
 {% endif %}
 <script src="{% static 'panel/print-exam-form.js' %}?v=4"></script>
-<script src="{% static 'panel/print-exam-assemble.js' %}?v=6"></script>
+<link rel="stylesheet" href="{% static 'panel/print-exam-paging.css' %}?v=3">
+<script src="{% static 'panel/print-exam-pick-more.js' %}?v=2"></script>
+<script src="{% static 'panel/print-exam-assemble.js' %}?v=7"></script>
 <script src="{% static 'panel/print-exam-difficulty.js' %}?v=5"></script>
 <script src="{% static 'panel/print-exam-form-sync.js' %}?v=1" data-grade="{{ saved_grade }}"></script>
 <script src="{% static 'panel/print-exam-option-render.js' %}?v=1"></script>

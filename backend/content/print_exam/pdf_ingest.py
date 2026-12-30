@@ -24,6 +24,7 @@ from .bank import (
 from .grade3_bank import ILKOKUL3_CURRICULUM
 from .difficulty import classify_ilkokul_difficulty
 from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
+from .pdf_duplicates import DuplicateIndex
 from .pdf_pages import gemini_blobs
 from .pdf_report import IngestResult, limit_warning, salvage_rows, unmatched_warning
 
@@ -402,10 +403,13 @@ def save_extracted_questions(
     unmatched: list[dict] = []
     last_ders = ""
     last_konu = ""
+    seen = DuplicateIndex(grade)
     for row in rows[:MAX_QUESTIONS]:
         ders, konu = resolve_scan_fields(row, last_ders, last_konu)
         last_ders, last_konu = ders or last_ders, konu
         opts = row.get("options") or {}
+        if seen.check(str(row.get("stem") or ""), opts):
+            continue
         topic = match_ilkokul_topic(
             ders, konu, default_topic, stem=str(row.get("stem") or ""), grade=grade, options=opts
         )
@@ -438,23 +442,35 @@ def save_extracted_questions(
             ),
         )
         q.save()
+        seen.remember(q.stem, opts)
         created.append(q)
     created.warnings += unmatched_warning(unmatched)
-    if exam is not None and created:
+    reused = 0
+    if exam is not None and (created or seen.found):
         existing = list(
             exam.items.order_by("number").values_list("question__public_id", flat=True)
         )
+        from .assemble import replace_questions_preserving_key, subject_is_included
         from .week_lock import filter_questions
 
         added = filter_questions(exam, created)
-        from .assemble import replace_questions_preserving_key
-
+        # Havuzda zaten olan soru, kopyası açılmadan kitapçığa alınır.
+        old = [
+            q for q in filter_questions(exam, seen.existing(grade))
+            if q.is_published and q.public_id not in existing
+            and subject_is_included(exam, q.topic.subject.slug)
+        ]
         room = max(0, MAX_QUESTIONS - len(existing))
-        if len(added) > room:
+        if len(added) + len(old) > room:
             created.warnings.append(
-                f"Kitapçık en fazla {MAX_QUESTIONS} soru alır; {len(added) - room} soru yalnızca havuza eklendi."
+                f"Kitapçık en fazla {MAX_QUESTIONS} soru alır; "
+                f"{len(added) + len(old) - room} soru kitapçığa eklenmedi."
             )
-        replace_questions_preserving_key(exam, existing + [q.public_id for q in added[:room]])
+        take = (added + old)[:room]
+        reused = max(0, len(take) - len(added))
+        if created or take:
+            replace_questions_preserving_key(exam, existing + [q.public_id for q in take])
+    created.warnings += seen.warnings(reused)
     return created
 
 

@@ -70,6 +70,7 @@
       if (!blocked) poolN += 1;
       if (on && !blocked && box.checked) count += 1;
     });
+    if (window.pePickPending) poolN += window.pePickPending(card);
     card.classList.toggle("is-off", !on);
     var poolCount = card.querySelector("[data-pool-count]");
     if (poolCount) poolCount.textContent = String(poolN);
@@ -97,6 +98,7 @@
     }
   }
 
+  window.peRefreshCard = refreshCard;
   document.querySelectorAll(".pe-subject-card").forEach(function (card) {
     refreshCard(card);
     var toggle = card.querySelector("[data-pick]");

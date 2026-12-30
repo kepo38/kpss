@@ -95,7 +95,8 @@ class PdfIngestTests(IngestBase):
         self.assertEqual(len(made), 1)
         self.assertIn("Din Kültürü", made.warnings[0])
         many = save_extracted_questions(
-            [row() for _ in range(MAX_QUESTIONS + 2)], default_topic=None, grade=3
+            [row(stem=f"Bu {i}. cümlede hangi sözcük eksik?") for i in range(MAX_QUESTIONS + 2)],
+            default_topic=None, grade=3,
         )
         self.assertEqual(len(many), MAX_QUESTIONS)
         self.assertIn("2 soru atlandı", many.warnings[0])
