@@ -1,0 +1,23 @@
+/* Karne — WhatsApp'ta paylaş düğmesi. */
+.karne-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: #0f7f43;
+  color: #fff;
+  font-weight: 650;
+  text-decoration: none;
+}
+.karne-share:hover { background: #0e743d; }
+.karne-share:focus-visible { outline: 3px solid #1a4d8f; outline-offset: 2px; }
+.karne-share svg { width: 20px; height: 20px; flex: none; }
+@media (max-width: 480px) {
+  .karne-share { display: flex; }
+}
+@media print {
+  .karne-share { display: none; }
+}

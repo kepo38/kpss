@@ -11,6 +11,7 @@ from content.svg_sanitize import sanitize_figure_svg
 from .grading import solution_media_urls
 from .karne_access import karne_key, scan_for_key
 from .karne_numbers import scan_report, solution_row
+from .karne_share import whatsapp_share_url
 from .print_options import resolved_print_options
 from .scan_ingest import scan_from_upload
 
@@ -74,7 +75,10 @@ def parent_karne(request: HttpRequest, token: str, scan_key: str) -> HttpRespons
     return render(
         request,
         "print_exam/karne.html",
-        {"exam": exam, "scan": scan, "scan_key": scan_key, "report": report},
+        {
+            "exam": exam, "scan": scan, "scan_key": scan_key, "report": report,
+            "share_url": whatsapp_share_url(request, exam, scan, scan_key, report),
+        },
     )
 
 

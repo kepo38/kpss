@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 from content.models import PrintExam
 
 from .back_banner import clear_old_banner, draw_back_banner
+from .back_qr_card import draw_back_qr_card
 from .cover import COVER_ART_MINUTES, cover_overlay_state
 from .print_dpi import (
     PRINT_DPI,
@@ -533,6 +534,7 @@ def render_back_image(exam: PrintExam | None = None) -> tuple[bytes, str]:
     im = upscale_cover_canvas(im)
     _relabel_back_brand(im)
     _draw_back_grade(im, exam)
+    draw_back_qr_card(im)
     return save_cover_jpeg_300dpi(im), "image/jpeg"
 
 

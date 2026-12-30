@@ -90,7 +90,7 @@ COVER_DEFAULTS = {
     "back_legal": "5846 SAYILI KANUN KAPSAMINDA ÇOĞALTILAMAZ · KVKK UYUMLU",
     "back_copyright": "Bu eserin tüm hakları saklıdır. Kısmen de olsa çoğaltılamaz, izinsiz paylaşılamaz.",
     "back_barcode": "AKADEMİK DENEME SERİSİ",
-    "back_qr_caption": "ÇÖZÜM & KARNE QR · Çözümler ve sonuçlar için okutunuz",
+    "back_qr_caption": "KARNE VE ÇÖZÜMLER · Kodu telefonla okutun",
 }
 
 HIDE = "-"

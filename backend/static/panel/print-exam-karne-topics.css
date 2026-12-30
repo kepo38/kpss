@@ -1,0 +1,6 @@
+/* Karne — uzun konu adları ve etiketler ekrandan taşmaz. */
+.bars { grid-template-columns: minmax(0, 1fr); }
+.bar { min-width: 0; overflow-wrap: anywhere; }
+.bar .top { flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.bar .top > * { min-width: 0; max-width: 100%; }
+.bar .tag { white-space: normal; }
