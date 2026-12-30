@@ -1,11 +1,12 @@
 {% extends "panel/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'panel/print-exam-assemble.css' %}?v=9">
+<link rel="stylesheet" href="{% static 'panel/print-exam-assemble.css' %}?v=11">
+<link rel="stylesheet" href="{% static 'panel/print-exam-form.css' %}?v=1">
 <link rel="stylesheet" href="{% static 'panel/print-exam-pick-preview.css' %}?v=4">
 <div class="crumb">
   <a href="{% url 'panel_home' %}">Dersler</a> /
-  <a href="{% url 'panel_print_exam_list' %}">İlkokul fiziki deneme</a> /
+  <a href="{% url 'panel_print_exam_list' %}{{ sinif_qs }}">{% if ilkokul_grade == 3 %}3. sınıf fiziki deneme{% else %}İlkokul fiziki deneme{% endif %}</a> /
   {{ page_title }}
 </div>
 <h1>{{ page_title }}</h1>
@@ -14,14 +15,16 @@
 </p>
 <div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:8px;{% if exam and exam.pk %}justify-content:flex-start;{% endif %}">
   {% if not exam or not exam.pk %}
-  <a class="btn btn-primary" href="{% url 'panel_print_exam_questions' %}">Soru havuzu</a>
-  <a class="btn btn-ghost" href="{% url 'panel_print_exam_question_new' %}">Soru hazırla</a>
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_questions' %}{{ sinif_qs }}">Soru havuzu</a>
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_question_new' %}{{ sinif_qs }}">Soru hazırla</a>
   {% else %}
   <a class="btn btn-primary" href="{% url 'panel_print_exam_booklet' exam.id %}" target="_blank" rel="noopener">Kitapçık A önizleme</a>
   <a class="btn btn-primary" data-ab-preview href="{% url 'panel_print_exam_booklet' exam.id %}?kitapcik=B" target="_blank" rel="noopener"{% if not print_options.make_ab_booklets %} hidden{% endif %}>Kitapçık B önizleme</a>
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_delivery' exam.id %}">Kurum teslim paketi</a>
   {% endif %}
 </div>
 
+{% if package %}{% include "panel/partials/print_exam_package_info.html" %}{% endif %}
 {% include "panel/partials/print_exam_pdf_ingest.html" %}
 
 <form class="form" method="post" id="print-exam-form" enctype="multipart/form-data">
@@ -35,24 +38,32 @@
   <label>Okul
     <input type="text" name="school_name" maxlength="160" value="{{ exam.school_name|default:'' }}">
   </label>
-  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
     <label>Sınıf
       <select name="grade">
         {% for value, label in grades %}
-        <option value="{{ value }}" {% if exam.grade == value or not exam and value == 4 %}selected{% endif %}>{{ label }}</option>
+        <option value="{{ value }}" {% if exam.grade == value or not exam.pk and value == ilkokul_grade %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
-    </label>
-    <label>Şube
-      <input type="text" name="classroom" maxlength="32" value="{{ exam.classroom|default:'' }}" placeholder="3-A">
     </label>
     <label>Tarih
       <input type="date" name="exam_date" value="{% if exam.exam_date %}{{ exam.exam_date|date:'Y-m-d' }}{% endif %}">
     </label>
   </div>
-  <label>Süre (dakika)
-    <input type="number" name="duration_minutes" min="10" max="180" value="{{ exam.duration_minutes|default:90 }}">
-  </label>
+  <div class="pe-duration">
+    <label>Süre
+      <span class="pe-duration-field">
+        <input type="number" name="duration_minutes" min="10" max="180" inputmode="numeric" value="{{ exam.duration_minutes|default:90 }}">
+        <span class="pe-duration-unit">dakika</span>
+      </span>
+    </label>
+    <div class="pe-duration-presets" role="group" aria-label="Hazır süre">
+      <button type="button" data-duration="40">40 dk</button>
+      <button type="button" data-duration="60">60 dk</button>
+      <button type="button" data-duration="90">90 dk</button>
+      <button type="button" data-duration="120">120 dk</button>
+    </div>
+  </div>
   <label>Yönerge (isteğe bağlı)
     <textarea name="instruction" rows="2">{{ exam.instruction|default:'' }}</textarea>
   </label>
@@ -80,10 +91,11 @@
 
   <div class="pe-pick-layout">
   <section class="pe-assemble">
-    <div class="pe-mix {% if mix_ok %}is-ok{% else %}is-bad{% endif %}" id="pe-mix" data-mix>
+    <div class="pe-mix {% if mix_ok %}is-ok{% else %}is-bad{% endif %}" id="pe-mix" data-mix data-mix-shares="{{ mix_shares }}">
       <strong>Soru dağılımı</strong>
       <p data-mix-summary>{{ mix_summary }}</p>
       <p class="pe-mix-warn" data-mix-warn {% if mix_ok or not mix_message %}hidden{% endif %}>{{ mix_message }}</p>
+      <div class="pe-mix-suggest" data-mix-suggest hidden></div>
     </div>
     <div class="pe-assemble-head">
       <div>
@@ -106,8 +118,10 @@
       {% endfor %}
     </div>
     <div class="pe-subject-order" id="pe-subject-order">
-      <h3>Ders sırası</h3>
-      <p class="hint">Tüm dersler varsayılan olarak seçilidir. Tik kaldırılan ders denemeye eklenmez. Kitapçık, optik form ve kapaktaki ders sırası. Yukarı / Aşağı ile değiştirin; kayıtta numaralar buna göre yenilenir.</p>
+      <div class="pe-subject-order-head">
+        <h3>Ders sırası</h3>
+        <p class="hint">İşaretli dersler denemeye girer. Sıra kitapçık, optik form ve kapakta kullanılır.</p>
+      </div>
       <input type="hidden" name="included_subjects_present" value="1">
       <ol class="pe-subject-order-list" data-order-list>
         {% for row in subject_order %}
@@ -118,8 +132,8 @@
             <span class="pe-order-name">{{ row.name }}</span>
           </label>
           <span class="pe-order-actions">
-            <button class="btn btn-ghost" type="button" data-order-up {% if forloop.first %}disabled{% endif %}>Yukarı</button>
-            <button class="btn btn-ghost" type="button" data-order-down {% if forloop.last %}disabled{% endif %}>Aşağı</button>
+            <button class="btn btn-ghost" type="button" data-order-up aria-label="{{ row.name }} dersini yukarı al" {% if forloop.first %}disabled{% endif %}>Yukarı</button>
+            <button class="btn btn-ghost" type="button" data-order-down aria-label="{{ row.name }} dersini aşağı al" {% if forloop.last %}disabled{% endif %}>Aşağı</button>
           </span>
         </li>
         {% endfor %}
@@ -158,7 +172,7 @@
           <span class="badge difficulty-{{ q.difficulty }}" data-level="{{ q.difficulty }}">{{ q.get_difficulty_display }}</span>
         </label>
         {% empty %}
-        <p class="hint">Bu derste yayınlı soru yok. <a href="{% url 'panel_print_exam_question_new' %}{% if exam and exam.pk %}?exam={{ exam.pk }}{% endif %}">Soru hazırla</a>.</p>
+        <p class="hint">{% if package %}Bu derste {{ package.weeks }} kapsamına uyan yayınlı soru yok.{% else %}Bu derste yayınlı soru yok.{% endif %} <a href="{% url 'panel_print_exam_question_new' %}{% if exam and exam.pk %}?exam={{ exam.pk }}{% if ilkokul_grade == 3 %}&amp;sinif=3{% endif %}{% else %}{{ sinif_qs }}{% endif %}">Soru hazırla</a>.</p>
         {% endfor %}
       </div>
     </article>
@@ -236,7 +250,7 @@
     <a class="btn btn-primary" href="{% url 'panel_print_exam_booklet' exam.id %}" target="_blank" rel="noopener">Kitapçık A önizleme</a>
     <a class="btn btn-primary" data-ab-preview href="{% url 'panel_print_exam_booklet' exam.id %}?kitapcik=B" target="_blank" rel="noopener"{% if not print_options.make_ab_booklets %} hidden{% endif %}>Kitapçık B önizleme</a>
     {% endif %}
-    <a class="btn btn-ghost" href="{% url 'panel_print_exam_list' %}">Liste</a>
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_list' %}{{ sinif_qs }}">Liste</a>
   </div>
 </form>
 
@@ -313,8 +327,8 @@
   </div>
 </section>
 {% endif %}
-<script src="{% static 'panel/print-exam-form.js' %}?v=2"></script>
+<script src="{% static 'panel/print-exam-form.js' %}?v=4"></script>
 <script src="{% static 'panel/print-exam-assemble.js' %}?v=6"></script>
-<script src="{% static 'panel/print-exam-difficulty.js' %}?v=2"></script>
+<script src="{% static 'panel/print-exam-difficulty.js' %}?v=4"></script>
 <script src="{% static 'panel/print-exam-pick-preview.js' %}?v=3"></script>
 {% endblock %}

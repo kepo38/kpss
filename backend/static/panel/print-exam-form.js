@@ -1,4 +1,31 @@
 (function () {
+  var duration = document.querySelector('#print-exam-form input[name="duration_minutes"]');
+  var presets = document.querySelectorAll("#print-exam-form [data-duration]");
+  function syncDuration() {
+    if (!duration) return;
+    var current = String(duration.value || "");
+    presets.forEach(function (btn) {
+      btn.classList.toggle("is-on", btn.getAttribute("data-duration") === current);
+    });
+  }
+  if (duration && presets.length) {
+    presets.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        duration.value = btn.getAttribute("data-duration") || "";
+        duration.dispatchEvent(new Event("input", { bubbles: true }));
+        syncDuration();
+      });
+    });
+    duration.addEventListener("input", syncDuration);
+    syncDuration();
+  }
+  var grade = document.querySelector('#print-exam-form select[name="grade"]');
+  if (grade && /\/fiziki-deneme\/yeni\/?$/.test(window.location.pathname)) {
+    grade.addEventListener("change", function () {
+      var next = grade.value === "3" ? "?sinif=3" : "";
+      window.location.href = window.location.pathname + next;
+    });
+  }
   var ab = document.querySelector('input[name="make_ab_booklets"]');
   var form = document.getElementById("print-exam-form");
   if (ab && form) {

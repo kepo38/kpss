@@ -54,6 +54,10 @@ GRADE4_SUBJECT_ORDER = (
     "din-kulturu",
     "dinkulturu",
     "dkab",
+    "hayat",
+    "hayat-bilgisi",
+    "hayat_bilgisi",
+    "hayatbilgisi",
     "ingilizce",
     "english",
 )
@@ -269,7 +273,9 @@ def student_no_centers() -> dict[int, dict[int, tuple[float, float]]]:
 
 def subject_sort_key(slug: str, name: str) -> tuple[int, str]:
     key = (slug or "").strip().lower().replace(" ", "")
-    if key.startswith("ilk-"):
+    if key.startswith("ilk3-"):
+        key = key[5:]
+    elif key.startswith("ilk-"):
         key = key[4:]
     aliases = {s.replace("-", "").replace("_", ""): i for i, s in enumerate(GRADE4_SUBJECT_ORDER)}
     compact = key.replace("-", "").replace("_", "")

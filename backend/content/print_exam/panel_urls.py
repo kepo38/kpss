@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import float_views, ingest_views, layout_views, panel_views, question_views
+from . import delivery_views, float_views, ingest_views, layout_views, package_views, panel_views, question_views
 
 urlpatterns = [
     path(
@@ -81,9 +81,39 @@ urlpatterns = [
         name="panel_print_exam_new",
     ),
     path(
+        "fiziki-deneme/paket/yeni/",
+        package_views.panel_print_exam_package_new,
+        name="panel_print_exam_package_new",
+    ),
+    path(
+        "fiziki-deneme/paket/<slug:group>/",
+        package_views.panel_print_exam_package,
+        name="panel_print_exam_package",
+    ),
+    path(
         "fiziki-deneme/<int:exam_id>/",
         panel_views.panel_print_exam_edit,
         name="panel_print_exam_edit",
+    ),
+    path(
+        "fiziki-deneme/<int:exam_id>/teslim/",
+        delivery_views.panel_print_exam_delivery,
+        name="panel_print_exam_delivery",
+    ),
+    path(
+        "fiziki-deneme/<int:exam_id>/teslim/sabitle/",
+        delivery_views.panel_print_exam_delivery_freeze,
+        name="panel_print_exam_delivery_freeze",
+    ),
+    path(
+        "fiziki-deneme/<int:exam_id>/teslim/cozumler/",
+        delivery_views.panel_print_exam_delivery_solutions,
+        name="panel_print_exam_delivery_solutions",
+    ),
+    path(
+        "fiziki-deneme/<int:exam_id>/teslim/<slug:kind>/",
+        delivery_views.panel_print_exam_delivery_file,
+        name="panel_print_exam_delivery_file",
     ),
     path(
         "fiziki-deneme/<int:exam_id>/baski/",

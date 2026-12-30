@@ -1,0 +1,96 @@
+{% extends "panel/base.html" %}
+{% load static %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'panel/print-exam-delivery.css' %}?v=2">
+<div class="crumb">
+  <a href="{% url 'panel_print_exam_list' %}{{ sinif_qs }}">{% if ilkokul_grade == 3 %}3. sınıf fiziki deneme{% else %}İlkokul fiziki deneme{% endif %}</a> /
+  <a href="{% url 'panel_print_exam_edit' exam.id %}">{{ exam.title }}</a> / Kurum teslim paketi
+</div>
+<div class="dl">
+<h1>Kurum teslim paketi</h1>
+<p class="dl-muted">{{ exam.title }} · {{ exam.get_grade_display }} · {{ status.count }} soru · Kitapçık {{ kinds|join:" / " }}</p>
+
+{% if not status.count %}
+<p class="dl-alert">Bu denemede soru yok. <a href="{% url 'panel_print_exam_edit' exam.id %}">Önce soru ekleyin.</a></p>
+{% else %}
+
+{% if status.pending %}
+<section class="dl-box dl-block">
+  <h2>Önce soru sırasını kesinleştirin</h2>
+  <p>Sayfa tasarrufu sıralaması {{ status.pending|join:" ve " }} kitapçığında henüz yapılmadı. Önizleme ilk açıldığında soruların yeri değişebilir ve cevap anahtarı basılı kitapçıkla uyuşmaz.</p>
+  <div class="dl-actions">
+    <button class="btn btn-primary" type="button" data-dl-pack="{% url 'panel_print_exam_booklet' exam.id %}" data-kinds="{{ status.pending|join:',' }}">Sayfa tasarrufuyla sırala</button>
+    <form method="post" action="{% url 'panel_print_exam_delivery_freeze' exam.id %}">{% csrf_token %}<button class="btn btn-ghost" type="submit">Mevcut sırayı sabitle</button></form>
+  </div>
+  <p class="dl-pack-error" data-dl-error hidden>Sıralama tamamlanamadı. {% for k in status.pending %}<a href="{% url 'panel_print_exam_booklet' exam.id %}?kitapcik={{ k }}">{{ k }} önizlemesini açın</a> {% endfor %}veya mevcut sırayı sabitleyin.</p>
+</section>
+{% endif %}
+
+{% if status.missing_answers %}<p class="dl-alert">Doğru cevabı eksik sorular var: {{ status.missing_answers|join:", " }}.</p>{% endif %}
+
+<div class="dl-grid">
+  <section class="dl-box">
+    <h2>1. Kazanım tablosu (Excel)</h2>
+    <p>Kitapçık, ders, soru no, doğru cevap, konu, zorluk ve A/B karşılığı. Sistemde MEB kazanım kodu olmadığı için ünite ve alt konu adı yazılır.</p>
+    <div class="dl-actions">{% if status.ready %}<a class="btn btn-primary" href="{% url 'panel_print_exam_delivery_file' exam.id 'excel' %}">Excel indir</a>{% else %}<span class="dl-off">Excel indir</span>{% endif %}</div>
+  </section>
+  <section class="dl-box">
+    <h2>2. Cevap anahtarı (TXT)</h2>
+    <p>Her kitapçık bir satır. Cevaplar ders sırasıyla kesintisiz yazılır.</p>
+    <pre class="dl-key">{{ key_text }}</pre>
+    <div class="dl-actions">
+      {% if status.ready %}
+      <a class="btn btn-primary" href="{% url 'panel_print_exam_delivery_file' exam.id 'txt' %}">A{{ txt_prefix }}… biçimi</a>
+      <a class="btn btn-ghost" href="{% url 'panel_print_exam_delivery_file' exam.id 'txt' %}?bicim=sade">Yalnız harf (A…)</a>
+      {% else %}<span class="dl-off">TXT indir</span>{% endif %}
+    </div>
+  </section>
+  <section class="dl-box">
+    <h2>3. Öğrenci kitapçığı (PDF)</h2>
+    <p>Kapaklar ve sorular. Optik form, cevap anahtarı ve çözümler dahil edilmez.</p>
+    <div class="dl-actions">{% for k in kinds %}{% if status.ready %}<a class="btn btn-primary" href="{% url 'panel_print_exam_booklet' exam.id %}?teslim=kitapcik&amp;kitapcik={{ k }}" target="_blank" rel="noopener">Kitapçık {{ k }}</a>{% else %}<span class="dl-off">Kitapçık {{ k }}</span>{% endif %}{% endfor %}</div>
+  </section>
+  <section class="dl-box">
+    <h2>4. Optik form (PDF)</h2>
+    <p>Ayrı sayfa olarak optik form. Kurumun optik okuyucusunda bir kez denenmelidir.</p>
+    <div class="dl-actions">{% for k in kinds %}{% if status.ready %}<a class="btn btn-primary" href="{% url 'panel_print_exam_booklet' exam.id %}?teslim=optik&amp;kitapcik={{ k }}" target="_blank" rel="noopener">Optik form {{ k }}</a>{% else %}<span class="dl-off">Optik form {{ k }}</span>{% endif %}{% endfor %}</div>
+  </section>
+  <section class="dl-box">
+    <h2>5. Çözüm kitapçığı (PDF)</h2>
+    <p>Soru, görseller, doğru cevap ve çözüm. Çözüm metnindeki video bağlantıları karekodla basılır{% if status.link_count %} ({{ status.link_count }} soru){% endif %}.</p>
+    <div class="dl-actions">{% for k in kinds %}{% if status.ready %}<a class="btn btn-primary" href="{% url 'panel_print_exam_delivery_solutions' exam.id %}?kitapcik={{ k }}" target="_blank" rel="noopener">Çözümler {{ k }}</a>{% else %}<span class="dl-off">Çözümler {{ k }}</span>{% endif %}{% endfor %}</div>
+  </section>
+  <section class="dl-box">
+    <h2>Veri dosyaları tek klasörde</h2>
+    <p>Excel ve TXT aynı klasörde iner. PDF'leri açılan sayfadaki <b>Yazdır / PDF</b> düğmesiyle kaydedip bu klasöre ekleyin.</p>
+    <div class="dl-actions">{% if status.ready %}<a class="btn btn-primary" href="{% url 'panel_print_exam_delivery_file' exam.id 'zip' %}">ZIP indir</a>{% else %}<span class="dl-off">ZIP indir</span>{% endif %}</div>
+  </section>
+</div>
+
+<ul class="dl-notes">
+  {% if status.missing_solutions %}<li>Çözümü olmayan {{ status.missing_solutions|length }} soru: {{ status.missing_solutions|join:", " }}.</li>{% endif %}
+  {% if status.missing_subtopics %}<li>Alt konusu olmayan {{ status.missing_subtopics|length }} soruda yalnızca ünite adı yazılır: {{ status.missing_subtopics|join:", " }}.</li>{% endif %}
+  {% if local_qr %}<li>Kapak ve optik formdaki karekod yerel ağa bağlı (<code>{{ scan_url }}</code>). Kurumdaki öğrenciler açamaz; deneme formuna herkese açık bir veli karekod adresi girin.</li>{% endif %}
+  {% if not exam.is_published %}<li>Deneme yayında değil, karekod sayfası açılmaz.</li>{% endif %}
+  <li>Dosyaları gönderdikten sonra soru sırasını veya cevapları değiştirirseniz tüm dosyaları yeniden alın.</li>
+</ul>
+
+<section class="dl-box">
+  <h2>TXT içindeki ders sırası</h2>
+  <div class="dl-scroll"><table>
+    <thead><tr><th>Ders</th><th>Soru sayısı</th><th>Aralık</th></tr></thead>
+    <tbody>{% for r in ranges %}<tr><td>{{ r.subject }}</td><td>{{ r.count }}</td><td>{{ r.start }}–{{ r.end }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<details class="dl-box">
+  <summary>Excel önizlemesi ({{ rows|length }} satır)</summary>
+  <div class="dl-scroll"><table>
+    <thead><tr><th>Kitapçık</th><th>Ders</th><th>No</th><th>Cevap</th><th>Konu / Kazanım</th><th>Zorluk</th><th>Sıra</th><th>A karşılığı</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td>{{ r.kind }}</td><td>{{ r.subject }}</td><td>{{ r.number }}</td><td><b>{{ r.answer|default:"—" }}</b></td><td>{{ r.outcome }}</td><td>{{ r.difficulty }}</td><td>{{ r.seq }}</td><td>{{ r.a_number }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</details>
+{% endif %}
+</div>
+{% if status.pending %}<script src="{% static 'panel/print-exam-delivery.js' %}?v=3"></script>{% endif %}
+{% endblock %}

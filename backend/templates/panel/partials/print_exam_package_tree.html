@@ -1,0 +1,19 @@
+<details class="pk-tree" data-pk-tree>
+  <summary>Haftalık müfredat{% if tree_scope %} · {{ tree_scope }}{% endif %}</summary>
+  {% for subject in tree %}
+  <details class="pk-tree-subject">
+    <summary>{{ subject.name }} <small>{% if tree_scope %}{{ subject.open }} açık · {{ subject.locked }} kilitli{% else %}{{ subject.total }} alt konu{% endif %}</small></summary>
+    {% for topic in subject.topics %}
+    <h4>{{ topic.name }}</h4>
+    <ul>
+      {% for sub in topic.subs %}
+      <li class="{% if not sub.open %}is-locked{% endif %}">
+        <span>{{ sub.name }}</span>
+        <small>{% if not sub.open %}Kilitli · {% endif %}{{ sub.weeks }} · {{ sub.months }}</small>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </details>
+  {% endfor %}
+</details>

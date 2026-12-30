@@ -1,0 +1,13 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'panel/print-exam-package.css' %}?v=1">
+<section class="pk pk-row pk-info">
+  <header>
+    <div>
+      <strong>{{ package.product_name }}{% if package.meta.month_name %} · {{ package.meta.month_name }}{% endif %}</strong>
+      <small><code>{{ package.meta.exam_code }}</code> · {{ package.role_label }} · Karne: {{ package.report_label }} · Zorluk: {{ package.difficulty_label }}</small>
+    </div>
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_package' package.meta.package_group %}">Paketi aç</a>
+  </header>
+  <p class="pk-desc">Kapsam: {{ package.scope }}. Havuzda yalnızca {{ package.weeks }} kapsamındaki sorular gösterilir.</p>
+  {% with row=package %}{% include "panel/partials/print_exam_package_subjects.html" %}{% endwith %}
+</section>

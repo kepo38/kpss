@@ -681,6 +681,16 @@ def classify_ilkokul_question(
     raw_text: str = "",
 ) -> Topic | None:
     """Soru metninden ilkokul ders ve konusunu seçer."""
+    topic, _score = classify_ilkokul_question_scored(stem, options, raw_text)
+    return topic
+
+
+def classify_ilkokul_question_scored(
+    stem: str,
+    options: dict[str, str] | None = None,
+    raw_text: str = "",
+) -> tuple[Topic | None, int]:
+    """4. sınıf konu seçimi ve karşılaştırma puanı."""
     ensure_ilkokul_curriculum()
     parts = [stem or "", raw_text or ""]
     for value in (options or {}).values():
@@ -703,7 +713,7 @@ def classify_ilkokul_question(
         ).select_related("subject")
     )
     if not topics:
-        return None
+        return None, 0
 
     subject_scores: dict[str, int] = {}
     topic_scores: dict[int, int] = {}
@@ -740,10 +750,10 @@ def classify_ilkokul_question(
         fallback = _fallback_topic_slug(best_slug, norm, blob)
         for topic in pool:
             if topic.slug == fallback:
-                return topic
+                return topic, best_score
         pool.sort(key=lambda topic: (topic.sort_order, topic.id))
         chosen = pool[0]
-    return chosen
+    return chosen, best_score
 
 
 def _fallback_topic_slug(subject_slug: str, norm: str, raw: str) -> str:

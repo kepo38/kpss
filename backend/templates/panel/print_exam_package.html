@@ -1,0 +1,40 @@
+{% extends "panel/base.html" %}
+{% load static %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'panel/print-exam-package.css' %}?v=1">
+<div class="crumb">
+  <a href="{% url 'panel_home' %}">Dersler</a> /
+  <a href="{% url 'panel_print_exam_list' %}{{ sinif_qs }}">{% if ilkokul_grade == 3 %}3. sınıf fiziki deneme{% else %}İlkokul fiziki deneme{% endif %}</a> /
+  {{ group }}
+</div>
+<div class="pk">
+<h1>{{ first.exam.grade }}. Sınıf · {{ first.product_name }}{% if first.meta.month_name %} · {{ first.meta.month_name }}{% endif %}</h1>
+<p class="pk-meta">
+  <span>Paket kodu <b>{{ group }}</b></span>
+  <span>Karne <b>{{ first.report_label }}</b></span>
+  <span>Zorluk <b>{{ first.difficulty_label }}</b></span>
+</p>
+{% if missing %}<p class="pk-alert">Pakette toplam {{ missing }} soru eksik. Havuza soru ekledikten sonra fasikülü açıp otomatik doldurabilirsiniz.</p>{% endif %}
+{% for row in rows %}
+<article class="pk-row">
+  <header>
+    <div>
+      <a href="{% url 'panel_print_exam_edit' row.exam.id %}"><strong>{{ row.exam.title }}</strong></a>
+      <small><code>{{ row.meta.exam_code }}</code> · {{ row.role_label }} · {{ row.scope }} · {% if row.exam.is_published %}Yayında{% else %}Taslak{% endif %}</small>
+    </div>
+    <span class="pk-count{% if row.missing %} is-short{% endif %}">{{ row.count }}/{{ row.target }}</span>
+  </header>
+  {% include "panel/partials/print_exam_package_subjects.html" %}
+  <div class="pk-actions">
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_edit' row.exam.id %}">Düzenle</a>
+    {% if row.count %}<a class="btn btn-ghost" href="{% url 'panel_print_exam_booklet' row.exam.id %}" target="_blank" rel="noopener">Kitapçık önizleme</a>
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_delivery' row.exam.id %}">Kurum teslim paketi</a>{% endif %}
+  </div>
+</article>
+{% endfor %}
+<div class="pk-actions">
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_list' %}{{ sinif_qs }}">Deneme listesi</a>
+  <a class="btn btn-ghost" href="{% url 'panel_print_exam_package_new' %}?sinif={{ ilkokul_grade }}">Yeni paket</a>
+</div>
+</div>
+{% endblock %}

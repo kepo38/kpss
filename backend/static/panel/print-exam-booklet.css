@@ -636,6 +636,8 @@ body.q-print-one .q-side .q-image:not(.has-w) img {
 .optical-page {
   page-break-before: always;
   break-before: page;
+  page-break-after: always;
+  break-after: page;
   padding: var(--bleed);
 }
 .optical-page svg {

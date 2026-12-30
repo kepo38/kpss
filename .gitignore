@@ -64,6 +64,7 @@ logs/telegram-watch.log
 !logs/file-integrity.txt
 !logs/critical-bats-manifest.txt
 telegram_chat_messages.json
+telegram_held_figures.json
 _tmp_old_math.js
 _tmp_*.bat
 _tmp_*.txt

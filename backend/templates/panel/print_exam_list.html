@@ -1,24 +1,22 @@
 {% extends "panel/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'panel/print-exam-list.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'panel/print-exam-list.css' %}?v=4">
 <div class="crumb">
-  <a href="{% url 'panel_home' %}">Dersler</a> / İlkokul fiziki deneme
+  <a href="{% url 'panel_home' %}">Dersler</a> / {% if ilkokul_grade == 3 %}3. sınıf fiziki deneme{% else %}İlkokul fiziki deneme{% endif %}
 </div>
-<h1>İlkokul fiziki deneme</h1>
-<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:8px;">
-  <p class="lead" style="margin:0;">
-    KPSS soru bankasından <strong>ayrı</strong> havuz. Önce soru yazın, sonra kitapçık önizleyin.
-    Mobil uygulamaya düşmez.
-  </p>
-  <a class="btn btn-primary" href="{% url 'panel_print_exam_new' %}">YENİ DENEME OLUŞTUR</a>
-</div>
-
-<div class="toolbar" style="gap:12px;flex-wrap:wrap;margin-bottom:20px;">
-  <a class="btn btn-primary" href="{% url 'panel_print_exam_questions' %}">Soru havuzu ({{ question_count }})</a>
-  {% if preview_exam %}
-  <a class="btn btn-ghost" href="{% url 'panel_print_exam_booklet' preview_exam.id %}" target="_blank" rel="noopener">Kitapçık önizleme</a>
-  {% endif %}
+<h1>{% if ilkokul_grade == 3 %}3. sınıf fiziki deneme{% else %}İlkokul fiziki deneme{% endif %}</h1>
+<div class="pe-head">
+  <div class="pe-head-group">
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_questions' %}{{ sinif_qs }}">Soru havuzu <span class="pe-head-count">{{ question_count }}</span></a>
+    {% if preview_exam %}
+    <a class="btn btn-ghost" href="{% url 'panel_print_exam_booklet' preview_exam.id %}" target="_blank" rel="noopener">Kitapçık önizleme</a>
+    {% endif %}
+  </div>
+  <div class="pe-head-group pe-head-create">
+    <a class="btn btn-ghost pe-head-alt" href="{% url 'panel_print_exam_package_new' %}">Paket oluştur</a>
+    <a class="btn btn-primary" href="{% url 'panel_print_exam_new' %}{{ sinif_qs }}">+ Yeni deneme</a>
+  </div>
 </div>
 
 {% include "panel/partials/print_exam_pdf_ingest.html" %}
@@ -33,14 +31,14 @@
 </section>
 {% else %}
 <div class="empty" style="margin-bottom:24px;">
-  Kitapçık önizlemesi için önce <a href="{% url 'panel_print_exam_question_new' %}">soru yazın</a>,
-  sonra <a href="{% url 'panel_print_exam_new' %}">deneme oluşturup</a> soruları ekleyin.
+  Kitapçık önizlemesi için önce <a href="{% url 'panel_print_exam_question_new' %}{{ sinif_qs }}">soru yazın</a>,
+  sonra <a href="{% url 'panel_print_exam_new' %}{{ sinif_qs }}">deneme oluşturup</a> soruları ekleyin.
 </div>
 {% endif %}
 
 <div class="toolbar">
   <strong>{{ exams|length }} deneme</strong>
-  <a class="btn btn-primary" href="{% url 'panel_print_exam_new' %}">Yeni deneme</a>
+  <a class="btn btn-primary" href="{% url 'panel_print_exam_new' %}{{ sinif_qs }}">Yeni deneme</a>
 </div>
 
 <div class="list">
@@ -53,6 +51,7 @@
         {% if e.school_name %} · {{ e.school_name }}{% endif %}
         · {{ e.question_count }} soru
         {% if e.exam_date %} · {{ e.exam_date|date:"d.m.Y" }}{% endif %}
+        {% if e.package %} · <a href="{% url 'panel_print_exam_package' e.package.package_group %}">{{ e.package.exam_code }}</a>{% endif %}
       </div>
     </div>
     <label class="pe-wm-toggle{% if not e.watermark_on %} is-off{% endif %}">

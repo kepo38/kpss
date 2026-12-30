@@ -10,6 +10,8 @@ from .bank import ilkokul_questions
 from .booklet import replace_exam_questions
 from .constants import MAX_QUESTIONS, OPTION_SET
 from .difficulty import LEVELS, MEDIUM, target_counts
+from .package_fill import fill_for_exam, trim_for_package
+from .week_lock import filter_questions, package_of, split_ids
 
 # Demo kitapçık kotası. Ekrandaki Fen 10 değil; mevcut 4. sınıf dağılımı.
 SUBJECT_TARGETS: tuple[tuple[str, str, int], ...] = (
@@ -21,7 +23,39 @@ SUBJECT_TARGETS: tuple[tuple[str, str, int], ...] = (
     ("ilk-ingilizce", "İngilizce", 5),
 )
 
+GRADE3_SUBJECT_TARGETS: tuple[tuple[str, str, int], ...] = (
+    ("ilk3-turkce", "Türkçe", 15),
+    ("ilk3-matematik", "Matematik", 15),
+    ("ilk3-fen", "Fen Bilimleri", 15),
+    ("ilk3-hayat", "Hayat Bilgisi", 15),
+    ("ilk3-ingilizce", "İngilizce", 5),
+)
+
 _TARGET_BY_SLUG = {slug: target for slug, _name, target in SUBJECT_TARGETS}
+
+
+def exam_grade(exam: PrintExam | None) -> int:
+    try:
+        value = int(getattr(exam, "grade", None) or 4)
+    except (TypeError, ValueError):
+        value = 4
+    return 3 if value == 3 else 4
+
+
+def subject_targets(grade: int = 4) -> tuple[tuple[str, str, int], ...]:
+    return GRADE3_SUBJECT_TARGETS if int(grade or 4) == 3 else SUBJECT_TARGETS
+
+
+def _slugs_for(grade: int = 4) -> tuple[str, ...]:
+    return tuple(slug for slug, _name, _target in subject_targets(grade))
+
+
+def _targets_map(grade: int = 4) -> dict[str, int]:
+    return {slug: target for slug, _name, target in subject_targets(grade)}
+
+
+def _names_map(grade: int = 4) -> dict[str, str]:
+    return {slug: name for slug, name, _target in subject_targets(grade)}
 
 
 def clamp_subject_count(value, default: int) -> int:
@@ -32,8 +66,9 @@ def clamp_subject_count(value, default: int) -> int:
     return max(0, min(MAX_QUESTIONS, count))
 
 
-def subject_counts_for_exam(exam: PrintExam | None) -> dict[str, int]:
-    counts = dict(_TARGET_BY_SLUG)
+def subject_counts_for_exam(exam: PrintExam | None, grade: int | None = None) -> dict[str, int]:
+    use_grade = exam_grade(exam) if grade is None else (3 if int(grade) == 3 else 4)
+    counts = dict(_targets_map(use_grade))
     stored = None
     if exam is not None and isinstance(getattr(exam, "print_options", None), dict):
         stored = exam.print_options.get("subject_counts")
@@ -44,10 +79,10 @@ def subject_counts_for_exam(exam: PrintExam | None) -> dict[str, int]:
     return counts
 
 
-def subject_counts_from_post(post) -> dict[str, int] | None:
+def subject_counts_from_post(post, grade: int = 4) -> dict[str, int] | None:
     if (post.get("subject_counts_present") or "") != "1":
         return None
-    counts = dict(_TARGET_BY_SLUG)
+    counts = dict(_targets_map(grade))
     for slug, default in list(counts.items()):
         counts[slug] = clamp_subject_count(post.get(f"subject_count_{slug}"), default)
     return counts
@@ -110,8 +145,13 @@ def drop_questions_used_in_exams(public_ids: list[str], exam_ids: list[int]) -> 
     return [pid for pid in public_ids if pid not in blocked]
 
 
-def prior_exams_for_form(exam: PrintExam | None) -> list[PrintExam]:
+def prior_exams_for_form(exam: PrintExam | None, grade: int | None = None) -> list[PrintExam]:
     qs = PrintExam.objects.order_by("-id")
+    use_grade = exam_grade(exam) if grade is None else (3 if int(grade) == 3 else 4)
+    if use_grade == 3:
+        qs = qs.filter(grade=3)
+    else:
+        qs = qs.exclude(grade=3)
     if exam is not None and getattr(exam, "pk", None):
         qs = qs.exclude(pk=exam.pk)
     return list(qs[:80])
@@ -143,26 +183,28 @@ def _slug_items(raw) -> list[str]:
     return []
 
 
-def normalize_subject_slugs(raw) -> list[str]:
+def normalize_subject_slugs(raw, grade: int = 4) -> list[str]:
     """Bilinen ders slug'larını tekilleştirir; eksikleri müfredat sırasıyla tamamlar."""
-    known = set(DEFAULT_SUBJECT_SLUGS)
+    defaults = _slugs_for(grade)
+    known = set(defaults)
     out: list[str] = []
     seen: set[str] = set()
     for slug in _slug_items(raw):
         if slug in known and slug not in seen:
             out.append(slug)
             seen.add(slug)
-    for slug in DEFAULT_SUBJECT_SLUGS:
+    for slug in defaults:
         if slug not in seen:
             out.append(slug)
     return out
 
 
-def normalize_included_subjects(raw) -> list[str]:
+def normalize_included_subjects(raw, grade: int = 4) -> list[str]:
     """İşaretli dersler. Kayıt yoksa tüm dersler seçilidir; boş liste hiçbir dersi almaz."""
+    defaults = _slugs_for(grade)
     if raw is None:
-        return list(DEFAULT_SUBJECT_SLUGS)
-    known = set(DEFAULT_SUBJECT_SLUGS)
+        return list(defaults)
+    known = set(defaults)
     out: list[str] = []
     seen: set[str] = set()
     for slug in _slug_items(raw):
@@ -173,24 +215,25 @@ def normalize_included_subjects(raw) -> list[str]:
 
 
 def included_subjects_for_exam(exam: PrintExam | None) -> list[str]:
+    grade = exam_grade(exam)
     stored = getattr(exam, "print_options", None) if exam is not None else None
     if not isinstance(stored, dict) or "included_subjects" not in stored:
-        return list(DEFAULT_SUBJECT_SLUGS)
-    return normalize_included_subjects(stored.get("included_subjects"))
+        return list(_slugs_for(grade))
+    return normalize_included_subjects(stored.get("included_subjects"), grade)
 
 
-def included_subjects_from_post(post) -> list[str] | None:
+def included_subjects_from_post(post, grade: int = 4) -> list[str] | None:
     if post.get("included_subjects_present") != "1":
         return None
     if hasattr(post, "getlist"):
         raw = post.getlist("include_subject")
     else:
         raw = post.get("include_subject")
-    return normalize_included_subjects(raw if raw is not None else [])
+    return normalize_included_subjects(raw if raw is not None else [], grade)
 
 
 def subject_is_included(exam: PrintExam | None, slug: str) -> bool:
-    if slug not in DEFAULT_SUBJECT_SLUGS:
+    if slug not in _slugs_for(exam_grade(exam)):
         return True
     return slug in included_subjects_for_exam(exam)
 
@@ -198,7 +241,7 @@ def subject_is_included(exam: PrintExam | None, slug: str) -> bool:
 def drop_excluded_subject_ids(public_ids: list[str], included: list[str]) -> list[str]:
     """Tiki kalkmış ilkokul dersinin sorularını denemeden çıkarır."""
     allowed = set(included)
-    known = set(DEFAULT_SUBJECT_SLUGS)
+    known = set(DEFAULT_SUBJECT_SLUGS) | set(_slugs_for(3))
     by_id = {
         question.public_id: question
         for question in Question.objects.filter(public_id__in=public_ids).select_related(
@@ -220,27 +263,29 @@ def drop_excluded_subject_ids(public_ids: list[str], included: list[str]) -> lis
 def subject_order_for_exam(exam: PrintExam | None) -> list[str]:
     stored = getattr(exam, "print_options", None) if exam is not None else None
     raw = stored.get("subject_order") if isinstance(stored, dict) else None
-    return normalize_subject_slugs(raw)
+    return normalize_subject_slugs(raw, exam_grade(exam))
 
 
 def subject_order_rows(exam: PrintExam | None) -> list[dict]:
     included = set(included_subjects_for_exam(exam))
+    names = _names_map(exam_grade(exam))
     return [
         {
             "slug": slug,
-            "name": _NAME_BY_SLUG.get(slug, slug),
+            "name": names.get(slug, slug),
             "included": slug in included,
         }
         for slug in subject_order_for_exam(exam)
     ]
 
 
-def _slug_sequence(subject_order: list[str] | None = None) -> list[str]:
-    return normalize_subject_slugs(subject_order)
+def _slug_sequence(subject_order: list[str] | None = None, grade: int = 4) -> list[str]:
+    return normalize_subject_slugs(subject_order, grade)
 
 
 def _published_for_slug(slug: str, exclude_public_ids: set[str] | None = None):
-    qs = ilkokul_questions().filter(is_published=True, topic__subject__slug=slug)
+    grade = 3 if str(slug).startswith("ilk3-") else 4
+    qs = ilkokul_questions(grade).filter(is_published=True, topic__subject__slug=slug)
     if exclude_public_ids:
         qs = qs.exclude(public_id__in=exclude_public_ids)
     return qs.order_by("topic__sort_order", "id")
@@ -249,7 +294,9 @@ def _published_for_slug(slug: str, exclude_public_ids: set[str] | None = None):
 def subject_cards(
     exam: PrintExam | None, selected_public_ids: list[str] | None = None
 ) -> list[dict]:
-    selected_by_slug: dict[str, list[Question]] = {slug: [] for slug, _n, _t in SUBJECT_TARGETS}
+    grade = exam_grade(exam)
+    targets = subject_targets(grade)
+    selected_by_slug: dict[str, list[Question]] = {slug: [] for slug, _n, _t in targets}
     if selected_public_ids is not None:
         by_id = {
             question.public_id: question
@@ -274,18 +321,23 @@ def subject_cards(
             selected_by_slug.setdefault(slug, []).append(item.question)
 
     cards = []
-    names = {slug: name for slug, name, _target in SUBJECT_TARGETS}
+    names = _names_map(grade)
+    target_map = _targets_map(grade)
     counts = subject_counts_for_exam(exam)
     included = set(included_subjects_for_exam(exam))
     blocked = public_ids_used_in_exams(exclude_exam_ids_for_exam(exam))
     current_id = getattr(exam, "pk", None) if exam is not None else None
+    packaged = package_of(exam) is not None
     for slug in subject_order_for_exam(exam):
         name = names[slug]
-        target = counts.get(slug, _TARGET_BY_SLUG[slug])
-        rows = list(_published_for_slug(slug))
+        target = counts.get(slug, target_map[slug])
+        rows = filter_questions(exam, _published_for_slug(slug))
         available = [question for question in rows if question.public_id not in blocked]
         held = [question for question in rows if question.public_id in blocked]
         pool = (available + held)[:80]
+        if packaged and len(available) > 80:
+            kept_ids = {q.public_id for q in selected_by_slug.get(slug) or []}
+            pool = sorted(available, key=lambda q: q.public_id not in kept_ids)[:80]
         usage = _usage_exam_ids([question.id for question in pool], current_id)
         for question in pool:
             question.used_exam_ids = usage.get(question.id, "")
@@ -313,7 +365,7 @@ def subject_cards(
 
 
 def _ids_by_subject(exam: PrintExam | None) -> dict[str, list[str]]:
-    grouped = {slug: [] for slug, _n, _t in SUBJECT_TARGETS}
+    grouped = {slug: [] for slug, _n, _t in subject_targets(exam_grade(exam))}
     if exam is None or not getattr(exam, "pk", None):
         return grouped
     items = (
@@ -344,12 +396,27 @@ def autofill_question_ids(
             grouped[slug] = []
         elif blocked:
             grouped[slug] = [pid for pid in grouped[slug] if pid not in blocked]
-    slugs = [subject_slug] if subject_slug else [slug for slug, _n, _t in SUBJECT_TARGETS]
+    grade = exam_grade(exam)
+    target_map = _targets_map(grade)
+    package = package_of(exam)
+    if package:
+        grouped = {slug: split_ids(exam, ids)[0] for slug, ids in grouped.items()}
+    slugs = [subject_slug] if subject_slug else [slug for slug, _n, _t in subject_targets(grade)]
     for slug in slugs:
-        if slug not in _TARGET_BY_SLUG or slug not in included:
+        if slug not in target_map or slug not in included:
             continue
-        target = counts.get(slug, _TARGET_BY_SLUG[slug])
+        target = counts.get(slug, target_map[slug])
         have = list(grouped.get(slug) or [])
+        if package:
+            chosen = _questions_by_ids(have)
+            if len(chosen) > target:
+                grouped[slug] = trim_for_package(package, chosen, target)
+            else:
+                pool = list(_published_for_slug(slug, blocked))
+                grouped[slug] = [
+                    q.public_id for q in fill_for_exam(exam, package, pool, chosen, target, slug)
+                ]
+            continue
         if len(have) > target:
             have = _trim_ids_to_mix(have, target)
         seen = set(have)
@@ -368,7 +435,7 @@ def autofill_question_ids(
     ordered: list[str] = []
     for slug in subject_order_for_exam(exam):
         ordered.extend(grouped.get(slug) or [])
-    known = set(DEFAULT_SUBJECT_SLUGS)
+    known = set(_slugs_for(exam_grade(exam)))
     for slug, ids in grouped.items():
         if slug not in known:
             ordered.extend(ids)
@@ -429,17 +496,25 @@ def _pick_for_mix(
     return best
 
 
+def _grade_from_order(subject_order: list[str] | None) -> int:
+    for slug in subject_order or []:
+        if str(slug).startswith("ilk3-"):
+            return 3
+    return 4
+
+
 def normalize_subject_order(
     public_ids: list[str], subject_order: list[str] | None = None
 ) -> list[str]:
     """Kayıtta dersler deneme sırasına dizilir; ders içi seçim sırası korunur."""
+    grade = _grade_from_order(subject_order)
     by_id = {
         q.public_id: q
         for q in Question.objects.filter(public_id__in=public_ids).select_related(
             "topic__subject"
         )
     }
-    grouped: dict[str, list[str]] = {slug: [] for slug in DEFAULT_SUBJECT_SLUGS}
+    grouped: dict[str, list[str]] = {slug: [] for slug in _slugs_for(grade)}
     extra: list[str] = []
     seen: set[str] = set()
     for pid in public_ids:
@@ -455,7 +530,7 @@ def normalize_subject_order(
         else:
             extra.append(pid)
     ordered: list[str] = []
-    for slug in _slug_sequence(subject_order):
+    for slug in _slug_sequence(subject_order, grade):
         ordered.extend(grouped[slug])
     ordered.extend(extra)
     return ordered[:MAX_QUESTIONS]
@@ -470,7 +545,8 @@ def _reverse_within_subjects(
             "topic__subject"
         )
     }
-    grouped: dict[str, list[str]] = {slug: [] for slug in DEFAULT_SUBJECT_SLUGS}
+    grade = _grade_from_order(subject_order)
+    grouped: dict[str, list[str]] = {slug: [] for slug in _slugs_for(grade)}
     extra: list[str] = []
     for pid in public_ids:
         question = by_id.get(pid)
@@ -482,7 +558,7 @@ def _reverse_within_subjects(
         else:
             extra.append(pid)
     ordered: list[str] = []
-    for slug in _slug_sequence(subject_order):
+    for slug in _slug_sequence(subject_order, grade):
         ordered.extend(reversed(grouped[slug]))
     ordered.extend(extra)
     return ordered
@@ -533,7 +609,7 @@ def booklet_public_ids(exam: PrintExam, kind: str = "A") -> list[str]:
         .select_related("question", "question__topic", "question__topic__subject")
         .order_by("number")
     )
-    grouped: dict[str, list[str]] = {slug: [] for slug in DEFAULT_SUBJECT_SLUGS}
+    grouped: dict[str, list[str]] = {slug: [] for slug in _slugs_for(exam_grade(exam))}
     extra: list[str] = []
     for item in items:
         slug = item.question.topic.subject.slug

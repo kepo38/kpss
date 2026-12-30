@@ -15,7 +15,7 @@ from content.ocr_gemini import gemini_configured
 
 from .answer_key import apply_answer_key, compact_answer_key, parse_answer_key
 from .constants import MAX_QUESTIONS
-from .bank import ensure_ilkokul_curriculum
+from .bank import bank_for_grade, ensure_grade_curriculum, panel_grade
 from .key_upload import key_from_bytes
 from .pdf_ingest import ingest_upload
 from .pdf_pages import MAX_INLINE_PDF
@@ -35,14 +35,17 @@ def _read_upload(upload, limit: int = MAX_INLINE_PDF) -> bytes:
 @staff_required
 @require_POST
 def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
-    ensure_ilkokul_curriculum()
     exam_id = request.POST.get("exam_id") or ""
     exam = PrintExam.objects.filter(pk=int(exam_id)).first() if str(exam_id).isdigit() else None
-    back = (
-        redirect("panel_print_exam_edit", exam_id=exam.pk)
-        if exam
-        else redirect("panel_print_exam_questions")
-    )
+    grade = panel_grade(request, exam=exam)
+    ensure_grade_curriculum(grade)
+    if exam:
+        back = redirect("panel_print_exam_edit", exam_id=exam.pk)
+    else:
+        from django.urls import reverse
+
+        url = reverse("panel_print_exam_questions")
+        back = redirect(f"{url}?sinif=3" if grade == 3 else url)
     upload = request.FILES.get("booklet")
     if not upload:
         messages.error(request, "PDF veya sayfa fotoğrafı seçin.")
@@ -53,7 +56,7 @@ def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
         topic = Topic.objects.filter(
             pk=int(raw_topic),
             is_active=True,
-            subject__content_bank="ilkokul",
+            subject__content_bank=bank_for_grade(grade),
         ).first()
     if not gemini_configured():
         messages.error(request, "GEMINI_API_KEY yok — PDF kırma çalışmaz.")
@@ -65,6 +68,7 @@ def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
             getattr(upload, "name", "") or "kitap.pdf",
             default_topic=topic,
             exam=exam,
+            grade=grade,
         )
     except Exception as exc:
         messages.error(request, str(exc)[:280])
@@ -73,6 +77,13 @@ def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
         messages.error(request, "Dosyada soru bulunamadı.")
         return back
     extra = " ve kitapçığa eklendi" if exam else ""
+    if exam:
+        from .week_lock import filter_questions, lock_message
+
+        locked = len(created) - len(filter_questions(exam, created))
+        if locked:
+            extra = f", {len(created) - locked} tanesi kitapçığa eklendi"
+            messages.error(request, lock_message(exam, locked))
     parts = ", ".join(
         f"{name} {n}"
         for name, n in Counter(q.topic.subject.name for q in created).items()

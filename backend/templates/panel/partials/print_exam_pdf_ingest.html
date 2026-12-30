@@ -10,6 +10,7 @@
     class="form" style="margin:0;max-width:none;">
     {% csrf_token %}
     {% if exam and exam.pk %}<input type="hidden" name="exam_id" value="{{ exam.id }}">{% endif %}
+    {% if ilkokul_grade == 3 %}<input type="hidden" name="sinif" value="3">{% endif %}
     <label style="display:block;">PDF / sayfa fotoğrafı
       <input type="file" name="booklet" accept=".pdf,image/*" required>
     </label>

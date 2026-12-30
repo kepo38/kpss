@@ -1,4 +1,5 @@
 (function () {
+  var grade = document.querySelector('select[name="sinif"]');
   var subject = document.querySelector('select[name="subject_id"]');
   var topic = document.querySelector('select[name="topic_id"]');
   var subWrap = document.getElementById("pe-subtopic-wrap");
@@ -42,12 +43,32 @@
     subWrap.hidden = false;
   }
 
+  function syncGrade() {
+    if (!grade) return;
+    var g = grade.value || "4";
+    var keep = subject.value;
+    Array.prototype.forEach.call(subject.options, function (opt) {
+      if (!opt.value) return;
+      var match = (opt.getAttribute("data-grade") || "4") === g;
+      opt.hidden = !match;
+      opt.disabled = !match;
+    });
+    var current = null;
+    Array.prototype.forEach.call(subject.options, function (opt) {
+      if (opt.value === keep) current = opt;
+    });
+    if (!current || current.disabled) subject.value = "";
+  }
+
   function sync() {
+    syncGrade();
     var sid = subject.value;
     var keep = topic.value;
+    var g = grade ? grade.value || "4" : "";
     Array.prototype.forEach.call(topic.options, function (opt) {
       if (!opt.value) return;
       var match = !!sid && opt.getAttribute("data-subject") === sid;
+      if (g && (opt.getAttribute("data-grade") || "4") !== g) match = false;
       opt.hidden = !match;
       opt.disabled = !match;
     });
@@ -59,6 +80,7 @@
     syncSubtopics();
   }
 
+  if (grade) grade.addEventListener("change", sync);
   subject.addEventListener("change", sync);
   topic.addEventListener("change", syncSubtopics);
   sync();

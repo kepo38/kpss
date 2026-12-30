@@ -1,0 +1,12 @@
+<div class="nav-ilkokul-grades" role="group" aria-label="Sınıf seçimi">
+  <a href="{{ switch_url }}?sinif=3"{% if in_area and ilkokul_grade == 3 %} class="is-current" aria-current="true"{% endif %}>3. sınıf</a>
+  <a href="{{ switch_url }}"{% if in_area and ilkokul_grade != 3 %} class="is-current" aria-current="true"{% endif %}>4. sınıf</a>
+</div>
+<a class="nav-link{% if pool_active %} is-active{% endif %}" href="{{ pool_url }}{% if ilkokul_grade == 3 %}?sinif=3{% endif %}"{% if pool_active %} aria-current="page"{% endif %}>
+  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+  Soru havuzu
+</a>
+<a class="nav-link{% if exam_active %} is-active{% endif %}" href="{{ exam_url }}{% if ilkokul_grade == 3 %}?sinif=3{% endif %}"{% if exam_active %} aria-current="page"{% endif %}>
+  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+  Deneme kitapçığı
+</a>

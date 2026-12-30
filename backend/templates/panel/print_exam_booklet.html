@@ -3,13 +3,13 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <title>Baskı · {{ exam.title }}</title>
-  <link rel="stylesheet" href="{% static 'panel/print-exam-booklet.css' %}?v=43">
+  <title>{% if delivery_mode %}{{ delivery_name }}-{{ delivery_mode }}-{{ booklet_kind }}{% else %}Baskı · {{ exam.title }}{% endif %}</title>
+  <link rel="stylesheet" href="{% static 'panel/print-exam-booklet.css' %}?v=44">
   <link rel="stylesheet" href="{% static 'panel/print-exam-layout.css' %}?v=4">
   <link rel="stylesheet" href="{% static 'panel/print-exam-cover.css' %}?v=9">
   <link rel="stylesheet" href="{% static 'panel/print-exam-back.css' %}?v=3">
   <link rel="stylesheet" href="{% static 'panel/print-exam-extra.css' %}?v=1">
-  <link rel="stylesheet" href="{% static 'panel/print-exam-float.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-float.css' %}?v=4">
   <link rel="stylesheet" href="{% static 'panel/print-exam-qimage.css' %}?v=4">
   <link rel="stylesheet" href="{% static 'panel/print-exam-image-edit.css' %}?v=2">
   <link rel="stylesheet" href="{% static 'panel/option-table.css' %}?v=5">
@@ -26,9 +26,21 @@
   <script defer src="{% static 'panel/print-exam-float.js' %}?v=3"></script>
   <script defer src="{% static 'panel/print-exam-qimage.js' %}?v=4"></script>
   <script defer src="{% static 'panel/print-exam-image-edit.js' %}?v=6"></script>
-  <script defer src="{% static 'panel/print-exam-layout.js' %}?v=4"></script>
+  {% if not delivery_mode %}<script defer src="{% static 'panel/print-exam-layout.js' %}?v=4"></script>{% endif %}
 </head>
 <body{% if request.GET.gomulu %} class="is-embed"{% endif %}>
+  {% if delivery_mode %}
+  <div class="screen-bar">
+    <strong>{% if delivery_mode == "optik" %}Optik form{% else %}Öğrenci kitapçığı{% endif %}</strong>
+    <span>{{ exam.title }} · kitapçık {{ booklet_kind }}</span>
+    {% if print_options.make_ab_booklets %}
+    <a href="?teslim={{ delivery_mode }}">Kitapçık A</a>
+    <a href="?teslim={{ delivery_mode }}&amp;kitapcik=B">Kitapçık B</a>
+    {% endif %}
+    <button type="button" id="print-booklet">Yazdır / PDF</button>
+    <a href="{% url 'panel_print_exam_delivery' exam.id %}">Teslim paketine dön</a>
+  </div>
+  {% else %}
   <div class="screen-bar">
     <strong>Matbaa önizleme</strong>
     <span>Sıralı A4 (1…n) · {{ sheet_total }} sayfa · kitapçık {{ booklet_kind }} · forma montajını matbaa yapar</span>
@@ -42,6 +54,7 @@
     <button type="button" id="print-booklet">Yazdır / PDF</button>
     <a href="{% url 'panel_print_exam_edit' exam.id %}">Panele dön</a>
   </div>
+  {% endif %}
   <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
   <script type="application/json" id="pe-float-bootstrap">{"examId": {{ exam.id }}, "kind": "{{ booklet_kind }}", "csrf": "{{ csrf_token }}", "uploadUrl": "{% url 'panel_print_exam_float_upload' exam.id %}", "updateUrl": "{% url 'panel_print_exam_float_update' exam.id 0 %}", "deleteUrl": "{% url 'panel_print_exam_float_delete' exam.id 0 %}", "replaceUrl": "{% url 'panel_print_exam_float_replace' exam.id 0 %}", "hideUrl": "{% url 'panel_print_exam_float_hide' exam.id %}", "questionImageUrlTpl": "{% url 'panel_print_exam_question_image' 0 %}", "layoutUrl": "{% url 'panel_print_exam_question_layout' exam.id %}", "autoPack": {% if print_options.auto_pack %}true{% else %}false{% endif %}, "currentSig": "{{ current_order_sig|default:'' }}", "packedSig": "{{ packed_order_sig|default:'' }}", "hiddenImages": {{ hidden_images_json|default:"[]"|safe }}}</script>
   <div class="screen-check">
@@ -52,16 +65,16 @@
   {% include "panel/print_exam_cover.html" %}
   {% endif %}
 
-  {% for page in question_pages %}
-  {% include "panel/print_exam_q_sheet.html" with page_rows=page.rows q_page_no=page.page_no q_banner=page.banner q_start=page.is_start q_col_rows=page.col_rows q_last=page.is_last page_key=page.page_key page_floats=page.float_images %}
-  {% endfor %}
-
   {% if print_options.include_optical %}
   <article class="sheet optical-page" data-float-page="optical">
     {{ optical_svg|safe }}
     {% include "panel/partials/print_exam_float_images.html" with float_images=optical_floats %}
   </article>
   {% endif %}
+
+  {% for page in question_pages %}
+  {% include "panel/print_exam_q_sheet.html" with page_rows=page.rows q_page_no=page.page_no q_banner=page.banner q_start=page.is_start q_col_rows=page.col_rows q_last=page.is_last page_key=page.page_key page_floats=page.float_images %}
+  {% endfor %}
 
   {% if print_options.include_back_cover %}
   {% include "panel/print_exam_back.html" %}

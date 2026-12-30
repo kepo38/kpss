@@ -5,7 +5,7 @@ from datetime import timedelta
 from django.db.models import QuerySet
 from django.utils import timezone
 
-from .models import Question, QuestionErrorReport, TelegramBotSession
+from .models import Question, QuestionErrorReport, Subject, TelegramBotSession
 
 # seed_tg_exam_demo — demo sorular public_id ile işaretlenir (ayrı alan yok).
 DEMO_QUESTION_PUBLIC_ID_PREFIX = "q_tg_demo_"
@@ -22,7 +22,7 @@ def non_demo_question_count() -> int:
         Question.objects.exclude(
             public_id__startswith=DEMO_QUESTION_PUBLIC_ID_PREFIX
         )
-        .exclude(topic__subject__content_bank="ilkokul")
+        .exclude(topic__subject__content_bank__in=Subject.ILKOKUL_BANKS)
         .count()
     )
 
@@ -43,7 +43,7 @@ def pending_telegram_questions_qs() -> QuerySet[Question]:
     qs = Question.objects.filter(
         submission_source=Question.SUBMISSION_SOURCE_TELEGRAM,
         is_published=False,
-    ).exclude(topic__subject__content_bank="ilkokul")
+    ).exclude(topic__subject__content_bank__in=Subject.ILKOKUL_BANKS)
     hold = telegram_solution_hold_question_ids()
     if hold:
         qs = qs.exclude(pk__in=hold)

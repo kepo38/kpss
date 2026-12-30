@@ -26,6 +26,7 @@ from content.telegram_bot import (
     wait_for_photo_queue,
 )
 from content.panel_context import pending_telegram_question_count
+from content.print_exam import telegram_pair
 
 
 def _ssl_context() -> ssl.SSLContext:
@@ -102,12 +103,14 @@ class Command(BaseCommand):
         try:
             with telegram_lock():
                 set_polling_active(True)
+                telegram_pair.enable()
                 try:
                     if options.get("watch"):
                         self._run_watch(token)
                     else:
                         self._run_drain(token)
                 finally:
+                    telegram_pair.disable()
                     set_polling_active(False)
         except TelegramBotLockError as exc:
             self.stderr.write(self.style.ERROR(str(exc)))
@@ -172,6 +175,7 @@ class Command(BaseCommand):
         processed = 0
         # Sıra bozulmamalı: offset = son islenen update_id + 1. Yeniden
         # siralamak offset'i geri alir ve ayni callback iki kez islenir.
+        telegram_pair.note_batch(batch)
         for update in batch:
             try:
                 outcome = handle_update(update)
@@ -235,6 +239,10 @@ class Command(BaseCommand):
             self.stdout.write(
                 self.style.SUCCESS(f"{processed} mesaj işlendi.")
             )
+
+        if not stopped_on_error:
+            for outcome in telegram_pair.release_expired(force=True):
+                stats.record(outcome)
 
         self.stdout.write("")
         self.stdout.write("OCR kuyruğu boşalana kadar bekleniyor…")
@@ -301,10 +309,14 @@ class Command(BaseCommand):
         )
         while True:
             try:
-                batch = _fetch_updates(token, offset, timeout=30)
+                batch = _fetch_updates(
+                    token, offset, timeout=telegram_pair.poll_timeout(30)
+                )
             except (urllib.error.URLError, TimeoutError):
                 time.sleep(2)
                 continue
+            if not batch:
+                self._release_held_figures()
             if batch:
                 self.stdout.write(f"{len(batch)} bekleyen mesaj işleniyor…")
                 # advance_on_error=False: PC açılışındaki kuyruk / geçici OCR
@@ -345,3 +357,10 @@ class Command(BaseCommand):
                     self.stdout.write(
                         self.style.SUCCESS(f"{processed} mesaj tamam.")
                     )
+                    self._release_held_figures()
+
+    def _release_held_figures(self) -> None:
+        try:
+            telegram_pair.release_expired()
+        except Exception as exc:  # noqa: BLE001
+            self.stderr.write(f"Bekleyen görsel işlenemedi: {exc}")

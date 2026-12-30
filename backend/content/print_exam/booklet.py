@@ -14,6 +14,7 @@ from content.map_question_renderer import render_map_question
 from content.models import PrintExam, PrintExamItem, Question, Subject
 from content.svg_sanitize import sanitize_figure_svg
 
+from .bank import bank_for_grade
 from .constants import OPTIONS, TOKEN_LENGTH
 from .omr_form import optical_form_svg
 
@@ -92,9 +93,13 @@ def replace_exam_questions(exam: PrintExam, public_ids: list[str]) -> int:
         for q in Question.objects.filter(
             public_id__in=ordered,
             is_published=True,
-            topic__subject__content_bank=Subject.BANK_ILKOKUL,
+            topic__subject__content_bank=bank_for_grade(exam.grade),
         )
     }
+    from .week_lock import filter_questions, package_of
+
+    if package_of(exam):
+        by_id = {q.public_id: q for q in filter_questions(exam, by_id.values())}
     previous_added = {
         item.question_id: item.added_at
         for item in PrintExamItem.objects.filter(exam=exam)

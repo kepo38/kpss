@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from content.models import Question, Subject, Topic
 
+from .grade3_bank import ILKOKUL3_SUBTOPICS, ensure_ilkokul3_curriculum
+
 ILKOKUL_CURRICULUM = (
     (
         "ilk-turkce",
@@ -87,7 +89,42 @@ ILKOKUL_CURRICULUM = (
 
 
 def ilkokul_seed_topic_slugs() -> set[str]:
-    return {slug for _a, _b, _c, topics in ILKOKUL_CURRICULUM for slug, _name in topics}
+    from .grade3_bank import ilkokul3_seed_topic_slugs
+
+    return {
+        slug for _a, _b, _c, topics in ILKOKUL_CURRICULUM for slug, _name in topics
+    } | ilkokul3_seed_topic_slugs()
+
+
+def bank_for_grade(grade) -> str:
+    try:
+        value = int(grade)
+    except (TypeError, ValueError):
+        value = 4
+    return Subject.BANK_ILKOKUL3 if value == 3 else Subject.BANK_ILKOKUL
+
+
+def grade_for_bank(bank: str) -> int:
+    return 3 if bank == Subject.BANK_ILKOKUL3 else 4
+
+
+def panel_grade(request, *, question=None, exam=None) -> int:
+    if question is not None:
+        subject = getattr(getattr(question, "topic", None), "subject", None)
+        if subject is not None:
+            return grade_for_bank(subject.content_bank)
+    if exam is not None and getattr(exam, "pk", None):
+        return 3 if int(getattr(exam, "grade", 4) or 4) == 3 else 4
+    raw = ""
+    if request is not None:
+        raw = (request.GET.get("sinif") or request.POST.get("sinif") or "").strip()
+    return 3 if raw == "3" else 4
+
+
+def ensure_grade_curriculum(grade: int) -> int:
+    if int(grade or 4) == 3:
+        return ensure_ilkokul3_curriculum()
+    return ensure_ilkokul_curriculum()
 
 
 def _alts(*names: str) -> tuple[tuple[str, str], ...]:
@@ -310,11 +347,14 @@ ILKOKUL_SUBTOPICS: dict[str, tuple[tuple[str, str], ...]] = {
 
 
 def subtopics_for_topic_slug(topic_slug: str) -> list[str]:
-    return [name for name, _hint in ILKOKUL_SUBTOPICS.get((topic_slug or "").strip(), ())]
+    return [name for name, _hint in subtopic_hint_entries(topic_slug)]
 
 
 def subtopic_hint_entries(topic_slug: str) -> tuple[tuple[str, str], ...]:
-    return ILKOKUL_SUBTOPICS.get((topic_slug or "").strip(), ())
+    slug = (topic_slug or "").strip()
+    if slug in ILKOKUL3_SUBTOPICS:
+        return ILKOKUL3_SUBTOPICS[slug]
+    return ILKOKUL_SUBTOPICS.get(slug, ())
 
 
 _TR_FOLD = str.maketrans("çğıöşüâîû", "cgiosuaiu")
@@ -352,15 +392,16 @@ def classify_ilkokul_subtopic(topic_slug: str, text: str) -> str:
     return best_name
 
 
-def ilkokul_subjects():
-    return Subject.objects.filter(is_active=True).ilkokul_bank().order_by(
+def ilkokul_subjects(grade: int = 4):
+    bank = bank_for_grade(grade)
+    return Subject.objects.filter(is_active=True, content_bank=bank).order_by(
         "sort_order", "name"
     )
 
 
-def ilkokul_questions():
+def ilkokul_questions(grade: int = 4):
     return Question.objects.filter(
-        topic__subject__content_bank=Subject.BANK_ILKOKUL
+        topic__subject__content_bank=bank_for_grade(grade)
     ).select_related("topic", "topic__subject")
 
 

@@ -11,15 +11,21 @@ class SubjectQuerySet(models.QuerySet):
     def ilkokul_bank(self):
         return self.filter(content_bank="ilkokul")
 
+    def ilkokul3_bank(self):
+        return self.filter(content_bank="ilkokul3")
+
 
 class Subject(models.Model):
     """Ders (Türkçe, Matematik, …)."""
 
     BANK_KPSS = "kpss"
     BANK_ILKOKUL = "ilkokul"
+    BANK_ILKOKUL3 = "ilkokul3"
+    ILKOKUL_BANKS = (BANK_ILKOKUL, BANK_ILKOKUL3)
     BANK_CHOICES = [
         (BANK_KPSS, "KPSS"),
         (BANK_ILKOKUL, "İlkokul"),
+        (BANK_ILKOKUL3, "İlkokul 3. sınıf"),
     ]
 
     slug = models.SlugField(unique=True, max_length=64)

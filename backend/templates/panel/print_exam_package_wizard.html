@@ -1,0 +1,159 @@
+{% extends "panel/base.html" %}
+{% load static %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'panel/print-exam-package.css' %}?v=1">
+{% url 'panel_print_exam_package_new' as wizard_url %}
+<div class="crumb">
+  <a href="{% url 'panel_home' %}">Dersler</a> /
+  <a href="{% url 'panel_print_exam_list' %}{{ sinif_qs }}">{% if ilkokul_grade == 3 %}3. sınıf fiziki deneme{% else %}İlkokul fiziki deneme{% endif %}</a> /
+  Paket oluştur
+</div>
+<div class="pk">
+<h1>Paket oluştur</h1>
+<ol class="pk-steps">
+  <li class="{% if step == 1 %}is-on{% else %}is-done{% endif %}">
+    {% if step > 1 %}<a href="{{ wizard_url }}"><b>1</b> {{ grade }}. sınıf</a>{% else %}<span><b>1</b> Sınıf</span>{% endif %}
+  </li>
+  <li class="{% if step == 2 %}is-on{% elif step > 2 %}is-done{% endif %}">
+    {% if step > 2 %}<a href="{{ wizard_url }}?sinif={{ grade }}"><b>2</b> {{ product.name }}</a>{% else %}<span><b>2</b> Paket türü</span>{% endif %}
+  </li>
+  <li class="{% if step == 3 %}is-on{% endif %}"><span><b>3</b> Ayarlar</span></li>
+</ol>
+
+{% if step == 1 %}
+<h2>Hangi sınıf için?</h2>
+<div class="pk-grid">
+  {% for card in grade_cards %}
+  <a class="pk-card" href="{{ wizard_url }}?sinif={{ card.grade }}">
+    <strong>{{ card.grade }}. Sınıf</strong>
+    <span class="pk-tag">{{ card.total }} alt konu · 36 hafta</span>
+    <span class="pk-desc">{{ card.subjects|join:", " }}</span>
+  </a>
+  {% endfor %}
+  <div class="pk-card is-off" aria-disabled="true">
+    <strong>5. Sınıf</strong>
+    <span class="pk-tag">Hazır değil</span>
+    <span class="pk-desc">Bu sınıfın haftalık müfredatı ve soru havuzu henüz yok.</span>
+  </div>
+</div>
+
+{% elif step == 2 %}
+<h2>Paket türünü seçin</h2>
+<div class="pk-grid">
+  {% for p in products %}
+  <a class="pk-card" href="{{ wizard_url }}?sinif={{ grade }}&amp;tur={{ p.key }}">
+    <strong>{{ p.name }}</strong>
+    <span class="pk-tag">{{ p.count_label }}</span>
+    <span class="pk-desc">{{ p.rule }}</span>
+    <span class="pk-foot">Karne: {{ p.report }}</span>
+  </a>
+  {% endfor %}
+</div>
+<div class="pk-actions"><a class="btn btn-ghost" href="{{ wizard_url }}">Geri</a></div>
+{% include "panel/partials/print_exam_package_tree.html" %}
+
+{% else %}
+<h2>{{ product.name }}</h2>
+<p class="pk-desc">{{ product.rule }}</p>
+<form method="post" action="{{ wizard_url }}" class="pk-form" data-pk-form>
+  {% csrf_token %}
+  <input type="hidden" name="sinif" value="{{ grade }}">
+  <input type="hidden" name="tur" value="{{ product_type }}">
+
+  {% if product_type == "MONTHLY_PROCESS" %}
+  <fieldset>
+    <legend>Ay</legend>
+    <div class="pk-months">
+      {% for m in months %}
+      <label class="pk-choice">
+        <input type="radio" name="month" value="{{ m.order }}" {% if m.order|stringformat:"s" == params.month %}checked{% endif %}>
+        <span><strong>{{ m.name }}</strong><small>{{ m.week_start }}–{{ m.week_end }}. hafta</small>{% if m.note %}<small>{{ m.note }}</small>{% endif %}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endif %}
+
+  {% if product.counts|length > 1 %}
+  <fieldset>
+    <legend>Fasikül sayısı</legend>
+    <div class="pk-choices">
+      {% for n in product.counts %}
+      <label class="pk-choice"><input type="radio" name="count" value="{{ n }}" {% if n|stringformat:"s" == params.count %}checked{% endif %}><span><strong>{{ n }} fasikül</strong></span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endif %}
+
+  {% if product_type == "PROJECT_SCHOOL_PREP" %}
+  <div class="pk-fields">
+    <label class="pk-field">Hedef hafta (bu haftaya kadar)
+      <input type="number" name="week_end" min="1" max="36" required value="{{ params.week_end }}">
+    </label>
+    <label class="pk-field">Zorluk seviyesi
+      <select name="difficulty">
+        {% for key, label in difficulties %}<option value="{{ key }}" {% if key == params.difficulty %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="pk-field">Karne modu
+      <select name="report_mode">
+        {% for key, label in reports %}<option value="{{ key }}" {% if key == params.report_mode %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+  </div>
+  {% elif product_type == "TERM_FINAL_GENERAL" %}
+  <fieldset>
+    <legend>Kapsam</legend>
+    <div class="pk-choices">
+      <label class="pk-choice"><input type="radio" name="scope" value="18" {% if params.scope == "18" %}checked{% endif %}><span><strong>1. dönem sonu</strong><small>1–18. hafta</small></span></label>
+      <label class="pk-choice"><input type="radio" name="scope" value="36" {% if params.scope == "36" %}checked{% endif %}><span><strong>Yıl sonu</strong><small>1–36. hafta</small></span></label>
+    </div>
+  </fieldset>
+  {% elif product_type == "INSTITUTIONAL_SINGLE" %}
+  <div class="pk-fields">
+    <label class="pk-field">Deneme adı
+      <input type="text" name="title" maxlength="150" value="{{ params.title }}" placeholder="Kurumsal Deneme">
+    </label>
+    <label class="pk-field">Okul / kurum
+      <input type="text" name="school_name" maxlength="160" value="{{ params.school_name }}">
+    </label>
+    <label class="pk-field">Başlangıç haftası
+      <input type="number" name="week_start" min="1" max="36" required value="{{ params.week_start }}">
+    </label>
+    <label class="pk-field">Bitiş haftası
+      <input type="number" name="week_end" min="1" max="36" required value="{{ params.week_end }}">
+    </label>
+  </div>
+  <fieldset>
+    <legend>Soru sayısı</legend>
+    <div class="pk-choices">
+      {% for t in totals %}
+      <label class="pk-choice{% if not t.enabled %} is-off{% endif %}"><input type="radio" name="total" value="{{ t.value }}" {% if t.value|stringformat:"s" == params.total %}checked{% endif %} {% if not t.enabled %}disabled{% endif %}><span><strong>{{ t.value }} soru</strong>{% if not t.enabled %}<small>Optik form sınırı {{ max_questions }}</small>{% endif %}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endif %}
+
+  <div class="pk-fields">
+    <label class="pk-field">Süre (dakika)
+      <input type="number" name="duration" min="10" max="180" required value="{{ params.duration }}">
+    </label>
+    {% if product.counts|last > 1 %}
+    <label class="pk-check">
+      <input type="checkbox" name="allow_reuse" value="1" {% if params.allow_reuse == "1" %}checked{% endif %}>
+      <span>Soru yetmezse paketteki diğer fasiküllerin sorularını tekrar kullan</span>
+    </label>
+    {% endif %}
+  </div>
+
+  <div data-pk-preview aria-live="polite">{% include "panel/partials/print_exam_package_preview.html" %}</div>
+
+  <div class="pk-actions">
+    <a class="btn btn-ghost" href="{{ wizard_url }}?sinif={{ grade }}">Geri</a>
+    <button class="btn btn-primary" type="submit" data-pk-submit {% if error %}disabled{% endif %}>Paketi oluştur</button>
+  </div>
+</form>
+<script src="{% static 'panel/print-exam-package.js' %}?v=1"></script>
+{% endif %}
+</div>
+{% endblock %}

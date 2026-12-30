@@ -60,7 +60,7 @@ def _row_number(row) -> int:
     return 0
 
 
-def decorate_question_pages(pages: list[list]) -> list[dict]:
+def decorate_question_pages(pages: list[list], first_page_no: int = 2) -> list[dict]:
     """Soru yaprağı başlığı: ders başlangıcı / devam, sütun satırı, son sayfa."""
     first_no: dict[str, int] = {}
     for rows in pages:
@@ -83,14 +83,14 @@ def decorate_question_pages(pages: list[list]) -> list[dict]:
                 "is_start": is_start,
                 "col_rows": max(1, (len(rows) + 1) // 2),
                 "is_last": i == n - 1,
-                "page_no": i + 2,
+                "page_no": i + first_page_no,
             }
         )
     return out
 
 
 def booklet_sheet_plan(rows: list) -> tuple[list[list], int, int]:
-    """Kapak + soru yaprakları + optik + arka kapak. Dolgu sayfası yok."""
+    """Kapak + optik + soru yaprakları + arka kapak. Dolgu sayfası yok."""
     pages = chunk_question_sheets(rows)
     total = len(pages) + 3
     return pages, 0, total

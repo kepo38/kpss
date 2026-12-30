@@ -908,11 +908,13 @@ def _post_gemini_model_with_retries(
     *,
     timeout: int = 45,
     json_mode: bool = True,
+    extra_images: tuple[tuple[bytes, str], ...] = (),
 ) -> str:
     """Ayni modelde 503 icin backoff; net kota 429'de hemen cik; 404'te uyuma."""
     if gemini_quota_cooldown_active():
         raise _quota_cooldown_skip_error()
     last_err: Exception | None = None
+    extra = {"extra_images": extra_images} if extra_images else {}
     for attempt in range(_GEMINI_SAME_MODEL_ATTEMPTS):
         try:
             return _post_gemini_model(
@@ -922,6 +924,7 @@ def _post_gemini_model_with_retries(
                 prompt,
                 timeout=timeout,
                 json_mode=json_mode,
+                **extra,
             )
         except RuntimeError as exc:
             last_err = exc
@@ -971,6 +974,7 @@ def _post_gemini_model(
     *,
     timeout: int = 45,
     json_mode: bool = True,
+    extra_images: tuple[tuple[bytes, str], ...] = (),
 ) -> str:
     api_key = _current_api_key()
     if not api_key:
@@ -989,6 +993,15 @@ def _post_gemini_model(
                             "data": b64,
                         }
                     },
+                    *(
+                        {
+                            "inline_data": {
+                                "mime_type": extra_mime or "image/png",
+                                "data": base64.b64encode(extra_bytes).decode("ascii"),
+                            }
+                        }
+                        for extra_bytes, extra_mime in extra_images
+                    ),
                 ]
             }
         ],

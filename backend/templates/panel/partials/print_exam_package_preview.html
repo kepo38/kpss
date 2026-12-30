@@ -1,0 +1,25 @@
+{% if error %}
+<p class="pk-alert" data-pk-error>{{ error }}</p>
+{% else %}
+<section class="pk-preview">
+  <h3>Oluşturulacak fasiküller</h3>
+  <p class="pk-meta">
+    <span>Paket kodu <b>{{ preview.group }}</b></span>
+    <span>Fasikül başına <b>{{ preview.total_questions }} soru</b></span>
+    <span>Karne <b>{{ preview.report_label }}</b></span>
+    <span>Kitapçık <b>{% if preview.make_ab_booklets %}A/B{% else %}Tek{% endif %}</b></span>
+    <span>Zorluk <b>{{ preview.difficulty_label }}</b></span>
+  </p>
+  {% if preview.missing %}<p class="pk-alert">Havuzda bu kapsama uyan {{ preview.missing }} soru eksik. Fasiküller eksik hâliyle taslak olarak oluşur; sonradan tamamlayabilirsiniz.</p>{% endif %}
+  {% for row in preview.rows %}
+  <article class="pk-row">
+    <header>
+      <div><strong>{{ row.title }}</strong><small><code>{{ row.meta.exam_code }}</code> · {{ row.role_label }} · {{ row.scope }}</small></div>
+      <span class="pk-count{% if row.missing %} is-short{% endif %}">{{ row.count }}/{{ preview.total_questions }}</span>
+    </header>
+    {% include "panel/partials/print_exam_package_subjects.html" %}
+  </article>
+  {% endfor %}
+</section>
+{% include "panel/partials/print_exam_package_tree.html" %}
+{% endif %}

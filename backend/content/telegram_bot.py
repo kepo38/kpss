@@ -1098,9 +1098,11 @@ def _help_text() -> str:
         "• Hayır = çözüm yok, OCR bitince panele düşer.\n"
         "• Konu yazmazsanız ders/konu fotoğraftan otomatik algılanır.\n"
         "• İlkokul sorusu: alt yazıya yalnızca ilkokul yazın — "
-        "ders ve konu otomatik seçilir, metin ve şıklar havuza düşer. "
+        "ders, konu ve sınıf (3 veya 4) soru metninden otomatik seçilir. "
         "Soru görseli gerekmezse Telegram’daki «Soru görselini sil» "
         "veya paneldeki Görseli Sil ile kaldırın; metin ve şıklar kalır.\n"
+        "• Ayrı görselli ilkokul sorusu: önce görseli (alt yazısız veya «görsel»), "
+        "ardından soruyu «ilkokul» ile gönderin — birlikte okunur.\n"
         "• PC kapalıyken fotoğraf + çözüm yine kuyruğa girer; "
         "WATCH açılınca OCR bağlar.\n"
         "• Eve gelince TELEGRAM-WATCH.bat açık tutun (sürekli dinler).\n"
@@ -1309,9 +1311,12 @@ def _build_ingest_success_html(
         lines.append(
             f"<b>Soru hazırlandı.</b>  <i>⏱ {duration}</i>"
         )
-    elif topic.subject.content_bank == "ilkokul":
+    elif topic.subject.content_bank in {"ilkokul", "ilkokul3"}:
+        bank_label = (
+            "3. sınıf havuzuna" if topic.subject.content_bank == "ilkokul3" else "ilkokul havuzuna"
+        )
         lines.append(
-            f"<b>Soru ilkokul havuzuna alındı.</b>  <i>⏱ {duration}</i>"
+            f"<b>Soru {bank_label} alındı.</b>  <i>⏱ {duration}</i>"
         )
         if question.image:
             lines.append(
@@ -1389,8 +1394,11 @@ def _build_ingest_success_plain(
         lines.append("(Eski fotoğraf iletildi — işlendi.)")
     if include_solution_prompt:
         lines.append(f"Soru hazırlandı.  ⏱ {duration}")
-    elif topic.subject.content_bank == "ilkokul":
-        lines.append(f"Soru ilkokul havuzuna alındı.  ⏱ {duration}")
+    elif topic.subject.content_bank in {"ilkokul", "ilkokul3"}:
+        bank_label = (
+            "3. sınıf havuzuna" if topic.subject.content_bank == "ilkokul3" else "ilkokul havuzuna"
+        )
+        lines.append(f"Soru {bank_label} alındı.  ⏱ {duration}")
         if question.image:
             lines.append(
                 "Soru görseli bağlandı. Gerekmezse Soru görselini sil."
@@ -1503,6 +1511,7 @@ def _ingest_photo_worker(
     skip_duplicate_public_id: str = "",
     archive_label: str = "",
     ilkokul: bool = False,
+    figure_pair: Any = None,
 ) -> HandleOutcome:
     processing_key = _processing_key(int(chat_id), message_id)
     try:
@@ -1520,6 +1529,14 @@ def _ingest_photo_worker(
             ext = "jpg" if "jpeg" in mime else mime.split("/")[-1]
             filename = f"telegram_{message_id}.{ext}"
             buffer = io.BytesIO(image_bytes)
+            pair_kwargs: dict[str, Any] = {}
+            if figure_pair is not None:
+                from .print_exam import telegram_pair
+
+                if telegram_pair.prepare(figure_pair, image_bytes, mime):
+                    pair_kwargs = telegram_pair.ingest_kwargs(figure_pair)
+                else:
+                    figure_pair = None
 
             try:
                 result = ingest_question_from_image(
@@ -1534,6 +1551,7 @@ def _ingest_photo_worker(
                     telegram_file_unique_id=file_unique_id,
                     allow_duplicate=True,
                     auto_classify_topic=not explicit_topic,
+                    **pair_kwargs,
                 )
             except IntegrityError as exc:
                 logger.warning(
@@ -1572,6 +1590,8 @@ def _ingest_photo_worker(
                     place_telegram_question_in_ilkokul,
                 )
 
+                if figure_pair is not None:
+                    telegram_pair.attach(figure_pair, result)
                 result.question = place_telegram_question_in_ilkokul(
                     result.question,
                     caption=(message.get("caption") or ""),
@@ -1716,7 +1736,35 @@ def _ingest_photo_worker(
         return "skipped"
 
 
-def _process_photo_message(message: dict[str, Any], chat_id: int) -> HandleOutcome:
+def _process_photo_message(
+    message: dict[str, Any], chat_id: int, *, skip_pair: bool = False
+) -> HandleOutcome:
+    if _extract_image(message) is None:
+        return "ignored"
+    if skip_pair:
+        return _process_photo_message_inner(message, chat_id)
+    from .print_exam import telegram_pair
+
+    outcome, pair = telegram_pair.route_photo(message, int(chat_id))
+    if outcome is not None:
+        return outcome
+    if pair is None:
+        return _process_photo_message_inner(message, chat_id)
+    try:
+        outcome = _process_photo_message_inner(message, chat_id, figure_pair=pair)
+    except Exception:
+        telegram_pair.restore(pair)
+        raise
+    if outcome == "error":
+        telegram_pair.restore(pair)
+    elif outcome == "skipped":
+        telegram_pair.drop_skipped(pair)
+    return outcome
+
+
+def _process_photo_message_inner(
+    message: dict[str, Any], chat_id: int, *, figure_pair: Any = None
+) -> HandleOutcome:
     extracted = _extract_image(message)
     if extracted is None:
         return "ignored"
@@ -1725,15 +1773,16 @@ def _process_photo_message(message: dict[str, Any], chat_id: int) -> HandleOutco
     caption = (message.get("caption") or "").strip()
     from .print_exam.telegram_ingest import (
         default_ilkokul_topic,
-        split_ilkokul_caption,
+        split_ilkokul_grade,
     )
 
-    ilkokul, caption = split_ilkokul_caption(caption)
+    ilkokul_grade, caption = split_ilkokul_grade(caption)
+    ilkokul = ilkokul_grade in {3, 4, 9}
     topic_slug, caption_solution, explicit_topic, archive_label = _parse_photo_caption(
         caption
     )
     if ilkokul:
-        topic = default_ilkokul_topic()
+        topic = default_ilkokul_topic(3 if ilkokul_grade == 3 else 4)
         explicit_topic = False
         archive_label = ""
         topic_slug = ""
@@ -1801,6 +1850,10 @@ def _process_photo_message(message: dict[str, Any], chat_id: int) -> HandleOutco
         early_dup.public_id if early_dup is not None else ""
     )
     immediate_lines: list[str] = []
+    pair_kwargs: dict[str, Any] = {}
+    if figure_pair is not None:
+        pair_kwargs["figure_pair"] = figure_pair
+        immediate_lines.append("🔗 Önceki görsel bu soruyla birlikte okunuyor.")
     if caption_solution:
         immediate_lines.extend(
             [
@@ -1858,6 +1911,7 @@ def _process_photo_message(message: dict[str, Any], chat_id: int) -> HandleOutco
             skip_duplicate_public_id=skip_duplicate_public_id,
             archive_label=archive_label,
             ilkokul=ilkokul,
+            **pair_kwargs,
         )
     )
     if worker_outcome in (
@@ -1902,6 +1956,11 @@ def _handle_callback_query(callback: dict[str, Any]) -> HandleOutcome:
     answer_callback_query(callback_id)
     from .print_exam.telegram_ingest import handle_ilkokul_image_delete_callback
 
+    from .print_exam.telegram_pair import handle_callback as handle_pair_callback
+
+    pair_outcome = handle_pair_callback(data, int(chat_id))
+    if pair_outcome is not None:
+        return pair_outcome
     image_reply = handle_ilkokul_image_delete_callback(data)
     if image_reply is not None:
         send_message(int(chat_id), image_reply)
@@ -1950,6 +2009,11 @@ def handle_update(update: dict[str, Any]) -> HandleOutcome:
         return "unauthorized"
 
     text = (message.get("text") or "").strip()
+    if text:
+        from .print_exam.telegram_pair import before_text
+
+        if before_text(int(chat_id), text):
+            return "command"
     if text.startswith("/start") or text.startswith("/help"):
         send_message(chat_id, _help_text())
         return "command"

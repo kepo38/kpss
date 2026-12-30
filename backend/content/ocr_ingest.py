@@ -949,6 +949,7 @@ def ingest_question_from_image(
     telegram_file_unique_id: str = "",
     allow_duplicate: bool = True,
     auto_classify_topic: bool = False,
+    ocr_runner=None,
 ) -> IngestQuestionResult:
     if hasattr(image, "seek"):
         image.seek(0)
@@ -956,7 +957,7 @@ def ingest_question_from_image(
     buffer = io.BytesIO(source_bytes)
     try:
         ocr, img_hash, img_phash, gemini_attempted, gemini_failed, gemini_error = (
-            _run_ocr(buffer, mime=mime)
+            (ocr_runner or _run_ocr)(buffer, mime=mime)
         )
     except Exception as exc:  # noqa: BLE001
         _log_ingest(

@@ -1,0 +1,31 @@
+/* Kurum teslim paketi: çözüm kitapçığı. */
+@page { size: A4; margin: 14mm 15mm; marks: none; }
+body.sb { padding: 0; background: #b8b8b8; }
+.sb-doc { width: 210mm; margin: 12px auto; padding: 14mm 15mm; background: #fff; }
+.sb-head { text-align: center; padding-bottom: 4mm; margin-bottom: 6mm; border-bottom: 1.5pt solid var(--rule); font-family: Arial, sans-serif; }
+.sb-head h1 { margin: 2mm 0; font-size: 22pt; color: var(--rule); }
+.sb-head p { margin: 0; font-size: 12pt; }
+.sb-head .sb-brand { color: var(--accent); font-weight: 700; font-size: 10pt; letter-spacing: .06em; }
+.sb h2 { font-family: Arial, sans-serif; font-size: 14pt; color: var(--rule); margin: 0 0 4mm; }
+.sb-key { font-family: Arial, sans-serif; font-size: 10.5pt; }
+.sb-key-row { display: flex; gap: 4mm; padding: 2mm 0; border-bottom: .5pt solid #ccd; }
+.sb-key-row strong { flex: 0 0 36mm; }
+.sb-key-row div { display: flex; flex-wrap: wrap; gap: 1.5mm 4mm; }
+.sb-subject { break-before: page; margin-top: 10mm; }
+.sb-subject h2 { padding: 2mm 4mm; background: var(--rule); color: #fff; border-radius: 2mm; break-after: avoid; }
+.sb-item { break-inside: avoid; margin-bottom: 7mm; }
+body.sb .q-sol-preview { margin: 3mm 0 0 9mm; padding: 3mm 4mm; border: 0; border-left: 2pt solid #2e7d32; background: #f1f8f1; }
+.sb .q-stem, .sb .q-options li, .sb .q-options.is-row li, .sb .q-scenario { font-size: 11.5pt; }
+body.sb .q-sol-body { font-size: 10.5pt; }
+body.sb .q-sol-head { color: #2e7d32; }
+.sb-correct { background: #c8e6c9; border-radius: 1mm; }
+.sb .q-image img, .sb .q-map img, body.sb .q-sol-image img { max-height: 65mm; width: auto; max-width: 100%; margin: 0 auto; }
+.sb .q-figure svg { max-width: 100%; max-height: 80mm; }
+.sb-none { margin: 0; color: #666; font-style: italic; }
+.sb-link { display: flex; align-items: center; gap: 3mm; margin-top: 2mm; font-family: Arial, sans-serif; font-size: 9.5pt; word-break: break-all; }
+.sb-link svg { flex: none; width: 22mm; height: 22mm; }
+.sb-topic { margin: 2mm 0 0; font-family: Arial, sans-serif; font-size: 8.5pt; color: #666; }
+@media print {
+  .sb-doc { width: auto; margin: 0; padding: 0; }
+  .sb-subject { margin-top: 0; }
+}

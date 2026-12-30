@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from io import BytesIO
 
 from django.contrib.auth.models import User
@@ -96,7 +96,7 @@ class PrintExamFlowTests(TestCase):
         exam = PrintExam.objects.create(
             public_token=new_print_exam_token(),
             title="3. sınıf deneme",
-            grade=3,
+            grade=4,
             exam_date=date(2026, 12, 21),
         )
         n = replace_exam_questions(exam, ["pe_q2", "pe_q1", "pe_q1", "pe_q3", "missing"])
@@ -246,6 +246,14 @@ class PrintExamFlowTests(TestCase):
         self.assertContains(
             pool, timezone.localtime(self.q1.created_at).strftime("%d.%m.%Y")
         )
+        self.assertContains(pool, "Bugün")
+        Question.objects.filter(pk=self.q2.pk).update(
+            created_at=timezone.now() - timedelta(days=2)
+        )
+        today_pool = self.client.get("/panel/fiziki-deneme/soru/?gun=bugun")
+        self.assertContains(today_pool, "Bugün eklenenler")
+        self.assertContains(today_pool, "Soru bir")
+        self.assertNotContains(today_pool, "Soru iki")
         filtered = self.client.get(f"/panel/fiziki-deneme/soru/?subject={self.subject.pk}")
         self.assertContains(filtered, "Okuma")
         self.assertContains(filtered, "Türkçe soruları")
@@ -378,6 +386,10 @@ class PrintExamFlowTests(TestCase):
         self.assertNotContains(back, "SINAV BİTTİ")
         html = back.content.decode()
         self.assertLess(html.find("optical-page"), html.rfind("pe-back"))
+        order = [html.find(f'class="sheet {name}"') for name in ("pe-cover", "optical-page", "q-sheet", "pe-back")]
+        self.assertNotIn(-1, order)
+        self.assertEqual(order, sorted(order))
+        self.assertIn('<span class="q-sheet-pg">3</span>', html)
         empty = PrintExam.objects.create(
             public_token="emptypadtoken",
             title="Boş pad",
@@ -1570,7 +1582,7 @@ class PrintExamSheetTests(TestCase):
         self.assertContains(keyed, "Cevap anahtarı ·")
         self.assertContains(keyed, "öğrenci kitapçığına eklenmez")
         html = keyed.content.decode()
-        question_html = html.split("optical-page", 1)[0]
+        question_html = html.split('class="sheet pe-extra"', 1)[0]
         self.assertNotIn("Cevap anahtarı ·", question_html)
 
     def test_ab_booklets_keep_same_questions_different_order(self):

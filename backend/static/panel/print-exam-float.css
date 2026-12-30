@@ -109,9 +109,10 @@
   .pe-float-del,
   .pe-float-del-btn,
   .pe-float-edit,
-  .pe-float-h,
-  .sheet.is-float-active {
+  .pe-float-h {
     display: none !important;
+  }
+  .sheet.is-float-active {
     outline: none !important;
   }
   .pe-float,

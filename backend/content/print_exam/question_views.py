@@ -10,6 +10,7 @@ from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
@@ -24,10 +25,13 @@ from .assemble import (
     subject_order_for_exam,
 )
 from .bank import (
-    ensure_ilkokul_curriculum,
+    bank_for_grade,
+    ensure_grade_curriculum,
+    grade_for_bank,
     ilkokul_questions,
     ilkokul_seed_topic_slugs,
     ilkokul_subjects,
+    panel_grade,
     subtopics_for_topic_slug,
 )
 from .booklet import question_print_row, replace_exam_questions
@@ -62,13 +66,41 @@ def _attach_pool_usage(questions: list[Question]) -> None:
         question.exam_use_total = sum(int(item["used_n"]) for item in question.exam_uses)
 
 
-def _pool_redirect(subject_id: int | None = None, bolum: str = "") -> HttpResponse:
-    url = reverse("panel_print_exam_questions")
+def _sinif_qs(grade: int) -> str:
+    return "?sinif=3" if grade == 3 else ""
+
+
+def _pool_href(
+    grade: int,
+    subject_id: int | None = None,
+    bolum: str = "",
+    today_only: bool = False,
+) -> str:
+    parts: list[str] = []
+    if grade == 3:
+        parts.append("sinif=3")
     if subject_id:
-        query = f"?subject={subject_id}"
+        parts.append(f"subject={subject_id}")
         if bolum == "konu":
-            query += "&bolum=konu"
-        return redirect(f"{url}{query}")
+            parts.append("bolum=konu")
+    if today_only:
+        parts.append("gun=bugun")
+    return f"?{'&'.join(parts)}" if parts else "?"
+
+
+def _pool_redirect(
+    subject_id: int | None = None, bolum: str = "", grade: int = 4
+) -> HttpResponse:
+    url = reverse("panel_print_exam_questions")
+    parts: list[str] = []
+    if grade == 3:
+        parts.append("sinif=3")
+    if subject_id:
+        parts.append(f"subject={subject_id}")
+        if bolum == "konu":
+            parts.append("bolum=konu")
+    if parts:
+        return redirect(f"{url}?{'&'.join(parts)}")
     return redirect(url)
 
 
@@ -77,7 +109,7 @@ def _ilkokul_topic(topic_id: int) -> Topic | None:
         Topic.objects.filter(
             pk=topic_id,
             is_active=True,
-            subject__content_bank=Subject.BANK_ILKOKUL,
+            subject__content_bank__in=Subject.ILKOKUL_BANKS,
         )
         .select_related("subject")
         .first()
@@ -93,7 +125,7 @@ def _topic_for_subject_choice(subject_id: int, topic_id: int) -> Topic | None:
         subject_id=subject_id,
         is_active=True,
         subject__is_active=True,
-        subject__content_bank=Subject.BANK_ILKOKUL,
+        subject__content_bank__in=Subject.ILKOKUL_BANKS,
     ).first()
 
 
@@ -248,15 +280,20 @@ def _apply_question_post(request: HttpRequest, question: Question, topic: Topic)
 @login_required
 @staff_required
 def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
-    ensure_ilkokul_curriculum()
-    qs = ilkokul_questions().order_by("-id")
+    grade = panel_grade(request)
+    ensure_grade_curriculum(grade)
+    qs = ilkokul_questions(grade).order_by("-id")
     subject_id = request.GET.get("subject") or ""
     selected_subject_id = int(subject_id) if subject_id.isdigit() else None
     pool_bolum = "konu" if request.GET.get("bolum") == "konu" else "soru"
+    pool_today = request.GET.get("gun") == "bugun"
     if selected_subject_id:
         qs = qs.filter(topic__subject_id=selected_subject_id)
+    today_count = qs.filter(created_at__date=timezone.localdate()).count()
+    if pool_today:
+        qs = qs.filter(created_at__date=timezone.localdate())
     subjects = list(
-        ilkokul_subjects().annotate(
+        ilkokul_subjects(grade).annotate(
             question_n=Count("topics__questions", distinct=True),
             used_n=Count(
                 "topics__questions",
@@ -278,6 +315,7 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
         )
         pool_total += subject.question_n
         pool_used += subject.used_n
+        subject.pool_href = _pool_href(grade, subject.id, today_only=pool_today)
     pool_used_pct = round(100 * pool_used / pool_total) if pool_total else 0
     topics = []
     selected_subject = None
@@ -290,7 +328,7 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
             Topic.objects.filter(
                 is_active=True,
                 subject_id=selected_subject_id,
-                subject__content_bank=Subject.BANK_ILKOKUL,
+                subject__content_bank=bank_for_grade(grade),
             )
             .annotate(question_n=Count("questions"))
             .order_by("sort_order", "name")
@@ -301,15 +339,28 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
         request,
         "panel/print_exam_questions.html",
         {
-            "page_title": "İlkokul soru havuzu",
+            "page_title": "3. sınıf soru havuzu" if grade == 3 else "İlkokul soru havuzu",
             "questions": questions,
             "subjects": subjects,
             "topics": topics,
             "selected_subject_id": selected_subject_id,
             "selected_subject": selected_subject,
             "pool_bolum": pool_bolum,
+            "pool_today": pool_today,
+            "today_count": today_count,
+            "pool_all_href": _pool_href(grade, selected_subject_id),
+            "pool_today_href": _pool_href(grade, selected_subject_id, today_only=True),
+            "pool_clear_href": _pool_href(grade, today_only=pool_today),
+            "pool_konu_href": _pool_href(
+                grade, selected_subject_id, bolum="konu", today_only=pool_today
+            ),
+            "pool_soru_href": _pool_href(
+                grade, selected_subject_id, today_only=pool_today
+            ),
             "question_count": qs.count(),
-            "pool_question_total": ilkokul_questions().count(),
+            "pool_question_total": ilkokul_questions(grade).count(),
+            "ilkokul_grade": grade,
+            "sinif_qs": _sinif_qs(grade),
             "pool_total": pool_total,
             "pool_used": pool_used,
             "pool_used_pct": pool_used_pct,
@@ -323,20 +374,28 @@ def panel_print_exam_questions(request: HttpRequest) -> HttpResponse:
 def panel_print_exam_question_edit(
     request: HttpRequest, question_id: int | None = None
 ) -> HttpResponse:
-    ensure_ilkokul_curriculum()
     question = None
     if question_id:
         question = get_object_or_404(
             Question.objects.select_related("topic", "topic__subject"),
             pk=question_id,
-            topic__subject__content_bank=Subject.BANK_ILKOKUL,
+            topic__subject__content_bank__in=Subject.ILKOKUL_BANKS,
         )
+    posted_grade = (request.POST.get("sinif") or "").strip() if request.method == "POST" else ""
+    if posted_grade in {"3", "4"}:
+        grade = int(posted_grade)
+    else:
+        grade = panel_grade(request, question=question)
+    ensure_grade_curriculum(3)
+    ensure_grade_curriculum(4)
     exam_id = request.GET.get("exam") or request.POST.get("exam_id") or ""
     exam = None
     if str(exam_id).isdigit():
         exam = PrintExam.objects.filter(pk=int(exam_id)).first()
 
-    subjects = list(ilkokul_subjects().prefetch_related("topics"))
+    subjects = list(ilkokul_subjects(3).prefetch_related("topics")) + list(
+        ilkokul_subjects(4).prefetch_related("topics")
+    )
     selected_subject_id = question.topic.subject_id if question else None
     selected_topic_id = question.topic_id if question else None
     if request.method == "POST":
@@ -351,7 +410,7 @@ def panel_print_exam_question_edit(
             and Subject.objects.filter(
                 pk=selected_subject_id,
                 is_active=True,
-                content_bank=Subject.BANK_ILKOKUL,
+                content_bank=bank_for_grade(grade),
             ).exists()
         )
         topic = _topic_for_subject_choice(
@@ -382,7 +441,16 @@ def panel_print_exam_question_edit(
                 messages.error(request, "A şıkkı gerekli.")
             else:
                 obj.save()
+                exam_grade_n = 3 if exam and int(exam.grade or 4) == 3 else 4
+                if exam and exam_grade_n != grade:
+                    messages.error(request, "Soru ile deneme aynı sınıfta olmalı.")
+                    return redirect("panel_print_exam_question_edit", question_id=obj.pk)
                 if exam and not PrintExamItem.objects.filter(exam=exam, question=obj).exists():
+                    from .week_lock import lock_message, question_allowed
+
+                    if not question_allowed(exam, obj):
+                        messages.error(request, "Soru kaydedildi. " + lock_message(exam, 1))
+                        return redirect("panel_print_exam_question_edit", question_id=obj.pk)
                     if not subject_is_included(exam, obj.topic.subject.slug):
                         messages.error(
                             request,
@@ -420,9 +488,12 @@ def panel_print_exam_question_edit(
             item.exam_id: item.added_at
             for item in PrintExamItem.objects.filter(question=question)
         }
-        exam_choices = list(
-            PrintExam.objects.annotate(item_n=Count("items")).order_by("-id")[:80]
-        )
+        exam_qs = PrintExam.objects.annotate(item_n=Count("items")).order_by("-id")
+        if grade == 3:
+            exam_qs = exam_qs.filter(grade=3)
+        else:
+            exam_qs = exam_qs.exclude(grade=3)
+        exam_choices = list(exam_qs[:80])
         for row in exam_choices:
             row.already_in = row.id in added_by_exam
             row.added_at = added_by_exam.get(row.id)
@@ -449,7 +520,13 @@ def panel_print_exam_question_edit(
         request,
         "panel/print_exam_question_form.html",
         {
-            "page_title": "Soru düzenle" if question else "Yeni ilkokul sorusu",
+            "page_title": (
+                "Soru düzenle"
+                if question
+                else ("Yeni 3. sınıf sorusu" if grade == 3 else "Yeni ilkokul sorusu")
+            ),
+            "ilkokul_grade": grade,
+            "sinif_qs": _sinif_qs(grade),
             "question": question,
             "stem_clean": stem_clean,
             "table_headers": table_headers,
@@ -482,7 +559,7 @@ def panel_print_exam_question_add_to_exam(
     question = get_object_or_404(
         Question.objects.select_related("topic", "topic__subject"),
         pk=question_id,
-        topic__subject__content_bank=Subject.BANK_ILKOKUL,
+        topic__subject__content_bank__in=Subject.ILKOKUL_BANKS,
     )
     exam_id = request.POST.get("exam_id") or ""
     exam = (
@@ -492,6 +569,11 @@ def panel_print_exam_question_add_to_exam(
     )
     if exam is None:
         messages.error(request, "Kayıtlı bir deneme seçin.")
+        return redirect("panel_print_exam_question_edit", question_id=question.pk)
+    q_grade = grade_for_bank(question.topic.subject.content_bank)
+    exam_grade_n = 3 if int(exam.grade or 4) == 3 else 4
+    if q_grade != exam_grade_n:
+        messages.error(request, "Soru ile deneme aynı sınıfta olmalı.")
         return redirect("panel_print_exam_question_edit", question_id=question.pk)
     if not question.is_published:
         messages.error(request, "Yayınlı olmayan soru kitapçığa eklenmez.")
@@ -504,6 +586,11 @@ def panel_print_exam_question_add_to_exam(
         return redirect("panel_print_exam_question_edit", question_id=question.pk)
     if not subject_is_included(exam, question.topic.subject.slug):
         messages.error(request, "Bu ders denemede seçili değil; soru kitapçığa eklenmedi.")
+        return redirect("panel_print_exam_question_edit", question_id=question.pk)
+    from .week_lock import lock_message, question_allowed
+
+    if not question_allowed(exam, question):
+        messages.error(request, lock_message(exam, 1))
         return redirect("panel_print_exam_question_edit", question_id=question.pk)
     ids = list(
         PrintExamItem.objects.filter(exam=exam)
@@ -527,7 +614,7 @@ def panel_print_exam_question_print(
     question = get_object_or_404(
         Question.objects.select_related("topic", "topic__subject", "scenario"),
         pk=question_id,
-        topic__subject__content_bank=Subject.BANK_ILKOKUL,
+        topic__subject__content_bank__in=Subject.ILKOKUL_BANKS,
     )
     scenario_stem = ""
     if question.scenario_id and question.scenario:
@@ -591,7 +678,10 @@ def panel_print_exam_question_preview(
     request: HttpRequest, question_id: int
 ) -> JsonResponse:
     question = get_object_or_404(
-        ilkokul_questions().filter(is_published=True),
+        Question.objects.filter(
+            is_published=True,
+            topic__subject__content_bank__in=Subject.ILKOKUL_BANKS,
+        ),
         pk=question_id,
     )
     options = []
@@ -625,7 +715,7 @@ def panel_print_exam_question_image(
     question = get_object_or_404(
         Question,
         pk=question_id,
-        topic__subject__content_bank=Subject.BANK_ILKOKUL,
+        topic__subject__content_bank__in=Subject.ILKOKUL_BANKS,
     )
     field = (request.POST.get("field") or "image").strip()
     allowed = {
@@ -691,26 +781,30 @@ def panel_print_exam_question_delete(request: HttpRequest, question_id: int) -> 
     question = get_object_or_404(
         Question,
         pk=question_id,
-        topic__subject__content_bank=Subject.BANK_ILKOKUL,
+        topic__subject__content_bank__in=Subject.ILKOKUL_BANKS,
     )
+    grade = grade_for_bank(question.topic.subject.content_bank)
     question.delete()
     messages.success(request, "Soru silindi.")
-    return redirect("panel_print_exam_questions")
+    return _pool_redirect(grade=grade)
 
 
 @login_required
 @staff_required
 @require_POST
 def panel_print_exam_topic_new(request: HttpRequest) -> HttpResponse:
-    ensure_ilkokul_curriculum()
     subject = get_object_or_404(
-        Subject, pk=request.POST.get("subject_id"), content_bank=Subject.BANK_ILKOKUL
+        Subject,
+        pk=request.POST.get("subject_id"),
+        content_bank__in=Subject.ILKOKUL_BANKS,
     )
+    ensure_grade_curriculum(grade_for_bank(subject.content_bank))
     name = (request.POST.get("name") or "").strip()[:160]
     if not name:
         messages.error(request, "Konu adı gerekli.")
-        return _pool_redirect(subject.pk, "konu")
-    slug = f"ilk-ozel-{uuid.uuid4().hex[:8]}"
+        return _pool_redirect(subject.pk, "konu", grade_for_bank(subject.content_bank))
+    prefix = "ilk3-ozel" if subject.content_bank == Subject.BANK_ILKOKUL3 else "ilk-ozel"
+    slug = f"{prefix}-{uuid.uuid4().hex[:8]}"
     Topic.objects.create(
         subject=subject,
         slug=slug,
@@ -719,14 +813,14 @@ def panel_print_exam_topic_new(request: HttpRequest) -> HttpResponse:
         is_active=True,
     )
     messages.success(request, f"«{name}» konusu eklendi.")
-    return _pool_redirect(subject.pk, "konu")
+    return _pool_redirect(subject.pk, "konu", grade_for_bank(subject.content_bank))
 
 
 def _ilkokul_topic_row(topic_id: int) -> Topic:
     return get_object_or_404(
         Topic.objects.select_related("subject"),
         pk=topic_id,
-        subject__content_bank=Subject.BANK_ILKOKUL,
+        subject__content_bank__in=Subject.ILKOKUL_BANKS,
     )
 
 
@@ -738,17 +832,19 @@ def panel_print_exam_topic_edit(request: HttpRequest, topic_id: int) -> HttpResp
     name = (request.POST.get("name") or "").strip()[:160]
     subject = Subject.objects.filter(
         pk=request.POST.get("subject_id"),
-        content_bank=Subject.BANK_ILKOKUL,
+        content_bank=topic.subject.content_bank,
     ).first()
     if not name or subject is None:
         messages.error(request, "Konu adı ve ilkokul dersi gerekli.")
-        return _pool_redirect(topic.subject_id, "konu")
+        return _pool_redirect(
+            topic.subject_id, "konu", grade_for_bank(topic.subject.content_bank)
+        )
     topic.name = name
     topic.subject = subject
     topic.is_active = True
     topic.save(update_fields=["name", "subject", "is_active"])
     messages.success(request, f"«{name}» güncellendi.")
-    return _pool_redirect(subject.pk, "konu")
+    return _pool_redirect(subject.pk, "konu", grade_for_bank(subject.content_bank))
 
 
 @login_required
@@ -769,4 +865,6 @@ def panel_print_exam_topic_delete(request: HttpRequest, topic_id: int) -> HttpRe
         messages.success(request, f"«{name}» ve {n} soru silindi.")
     else:
         messages.success(request, f"«{name}» silindi.")
-    return _pool_redirect(subject_id, "konu")
+    return _pool_redirect(
+        subject_id, "konu", grade_for_bank(topic.subject.content_bank)
+    )

@@ -17,9 +17,11 @@ from content.ocr_gemini import (
 
 from .bank import (
     ILKOKUL_CURRICULUM,
+    bank_for_grade,
     classify_ilkokul_subtopic,
-    ensure_ilkokul_curriculum,
+    ensure_grade_curriculum,
 )
+from .grade3_bank import ILKOKUL3_CURRICULUM
 from .booklet import replace_exam_questions
 from .difficulty import classify_ilkokul_difficulty
 from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
@@ -119,6 +121,10 @@ _DERS_HINTS = (
         "Din Kültürü",
         ("dinkulturu", "peygamber", "ibadet", "inanc", "namaz", "kuran", "ahlak"),
     ),
+    (
+        "Hayat Bilgisi",
+        ("hayatbilgisi", "hayat bilgisi", "muhtar", "kaymakam", "kroki", "trafik"),
+    ),
     ("İngilizce", ("ingilizce", "english", "vocabulary", "complete the")),
     (
         "Türkçe",
@@ -127,17 +133,18 @@ _DERS_HINTS = (
 )
 
 
-def _curriculum_prompt() -> str:
-    ensure_ilkokul_curriculum()
+def _curriculum_prompt(grade: int = 4) -> str:
+    ensure_grade_curriculum(grade)
     lines = []
     subjects = Subject.objects.filter(
-        content_bank=Subject.BANK_ILKOKUL, is_active=True
+        content_bank=bank_for_grade(grade), is_active=True
     ).prefetch_related("topics")
     for subj in subjects:
         topic_names = ", ".join(t.name for t in subj.topics.all() if t.is_active)
         lines.append(f"- {subj.name}: {topic_names}")
     if not lines:
-        for _slug, name, _order, topics in ILKOKUL_CURRICULUM:
+        curriculum = ILKOKUL3_CURRICULUM if int(grade or 4) == 3 else ILKOKUL_CURRICULUM
+        for _slug, name, _order, topics in curriculum:
             lines.append(f"- {name}: {', '.join(t[1] for t in topics)}")
     return (
         _ILKOKUL_PDF_PROMPT
@@ -316,11 +323,12 @@ def match_ilkokul_topic(
     konu: str,
     default: Topic | None,
     stem: str = "",
+    grade: int = 4,
 ) -> Topic | None:
-    ensure_ilkokul_curriculum()
+    ensure_grade_curriculum(grade)
     subjects = list(
         Subject.objects.filter(
-            content_bank=Subject.BANK_ILKOKUL, is_active=True
+            content_bank=bank_for_grade(grade), is_active=True
         ).prefetch_related("topics")
     )
     all_topics = [t for s in subjects for t in s.topics.all() if t.is_active]
@@ -355,6 +363,7 @@ def save_extracted_questions(
     *,
     default_topic: Topic | None,
     exam: PrintExam | None = None,
+    grade: int = 4,
 ) -> list[Question]:
     created: list[Question] = []
     last_ders = ""
@@ -366,7 +375,7 @@ def save_extracted_questions(
         if konu:
             last_konu = konu
         topic = match_ilkokul_topic(
-            ders, konu, default_topic, stem=str(row.get("stem") or "")
+            ders, konu, default_topic, stem=str(row.get("stem") or ""), grade=grade
         )
         if topic is None:
             continue
@@ -402,10 +411,13 @@ def save_extracted_questions(
         existing = list(
             exam.items.order_by("number").values_list("question__public_id", flat=True)
         )
-        replace_exam_questions(exam, existing + [q.public_id for q in created])
+        from .week_lock import filter_questions
+
+        added = filter_questions(exam, created)
+        replace_exam_questions(exam, existing + [q.public_id for q in added])
         key = dict(exam.answer_key or {})
         offset = len(existing)
-        for i, q in enumerate(created, start=1):
+        for i, q in enumerate(added, start=1):
             if q.correct_option in OPTION_SET:
                 key[str(offset + i)] = q.correct_option
         if key:
@@ -414,10 +426,10 @@ def save_extracted_questions(
     return created
 
 
-def gemini_split_blob(data: bytes, mime: str) -> list[dict]:
+def gemini_split_blob(data: bytes, mime: str, grade: int = 4) -> list[dict]:
     if not gemini_configured():
         raise RuntimeError("GEMINI_API_KEY tanımlı değil — PDF kırma çalışmaz.")
-    prompt = _curriculum_prompt()
+    prompt = _curriculum_prompt(grade)
     last: Exception | None = None
     for model in _model_candidates():
         try:
@@ -447,17 +459,23 @@ def ingest_upload(
     *,
     default_topic: Topic | None,
     exam: PrintExam | None = None,
+    grade: int = 4,
 ) -> list[Question]:
     blobs = gemini_blobs(data, filename)
     collected: list[dict] = []
     errors: list[str] = []
     for mime, blob in blobs:
         try:
-            collected.extend(gemini_split_blob(blob, mime))
+            collected.extend(gemini_split_blob(blob, mime, grade=grade))
         except Exception as exc:
             errors.append(str(exc)[:240])
         if len(collected) >= MAX_QUESTIONS:
             break
     if not collected:
         raise RuntimeError(errors[0] if errors else "Dosyada soru bulunamadı.")
-    return save_extracted_questions(collected[:MAX_QUESTIONS], default_topic=default_topic, exam=exam)
+    return save_extracted_questions(
+        collected[:MAX_QUESTIONS],
+        default_topic=default_topic,
+        exam=exam,
+        grade=grade,
+    )

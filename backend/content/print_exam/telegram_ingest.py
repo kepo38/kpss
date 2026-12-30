@@ -8,11 +8,42 @@ import uuid
 from content.models import Question, Subject, Topic
 
 from .bank import (
+    bank_for_grade,
     classify_ilkokul_subtopic,
+    ensure_grade_curriculum,
     ensure_ilkokul_curriculum,
 )
 from .difficulty import classify_ilkokul_difficulty
-from .ilkokul_classify import classify_ilkokul_question
+from .ilkokul3_classify import (
+    classify_ilkokul3_question,
+    classify_ilkokul3_question_scored,
+)
+from .ilkokul_classify import (
+    _norm,
+    _phrase_hit,
+    classify_ilkokul_question,
+    classify_ilkokul_question_scored,
+)
+
+AUTO_ILKOKUL_GRADE = 9
+_GRADE3_MARKERS = (
+    "hayat bilgisi",
+    "muhtar",
+    "kaymakam",
+    "kroki",
+    "ben ve okulum",
+    "yuvarlanmis",
+    "onluga",
+    "yuzluge",
+)
+_GRADE4_MARKERS = (
+    "sosyal bilgiler",
+    "din kulturu",
+    "peygamber",
+    "milli mucadele",
+    "namaz",
+    "kesirlerle",
+)
 
 _TAG = re.compile(r"^#?ilkokul$", re.IGNORECASE)
 CALLBACK_DELETE_IMAGE_PREFIX = "ilk_img_del:"
@@ -24,32 +55,65 @@ def _is_ilkokul_token(token: str) -> bool:
     return folded == "ilkokul" or bool(_TAG.match((token or "").strip()))
 
 
-def split_ilkokul_caption(caption: str) -> tuple[bool, str]:
-    """Alt yazıdaki ilkokul etiketini ayırır. Kalan metin çözüm olarak kalır."""
+def _fold_token(token: str) -> str:
+    return (token or "").strip().lstrip("#").casefold().replace("ı", "i").replace("İ", "i")
+
+
+def split_ilkokul_grade(caption: str) -> tuple[int, str]:
+    """0 KPSS, 4 ilkokul, 3 ilkokul 3. Kalan metin çözüm olarak kalır."""
     raw = (caption or "").strip()
     if not raw:
-        return False, ""
+        return 0, ""
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
     if not lines:
-        return False, ""
+        return 0, ""
     first = lines[0]
-    first_token = first.split()[0] if first.split() else ""
-    if _is_ilkokul_token(first) or _is_ilkokul_token(first_token):
-        rest_first = ""
-        if not _is_ilkokul_token(first) and first_token:
-            rest_first = first[len(first_token) :].strip()
-        rest_lines = ([rest_first] if rest_first else []) + lines[1:]
-        return True, "\n".join(rest_lines).strip()
-    return False, raw
+    tokens = first.split()
+    first_token = tokens[0] if tokens else ""
+    folded = _fold_token(first_token)
+    grade = 0
+    consumed = 0
+    if folded in {"ilkokul3", "ilkokul-3"}:
+        grade = 3
+        consumed = len(first_token)
+    elif _is_ilkokul_token(first) or _is_ilkokul_token(first_token):
+        grade = AUTO_ILKOKUL_GRADE
+        consumed = len(first) if _is_ilkokul_token(first) else len(first_token)
+        rest_probe = first[consumed:].strip()
+        nxt = rest_probe.split()[0] if rest_probe.split() else ""
+        nxt_fold = _fold_token(nxt).rstrip(".")
+        forced = 0
+        if nxt_fold == "3" or nxt_fold.startswith("3.sinif") or nxt_fold == "3sinif":
+            forced = 3
+        elif nxt_fold == "4" or nxt_fold.startswith("4.sinif") or nxt_fold == "4sinif":
+            forced = 4
+        if forced:
+            grade = forced
+            consumed = len(first) - len(rest_probe) + len(nxt)
+            after = rest_probe[len(nxt) :].strip()
+            after_fold = _fold_token(after.split()[0]) if after.split() else ""
+            if after_fold in {"sinif", "sınıf"}:
+                consumed = len(first) - len(after) + len(after.split()[0])
+    if not grade:
+        return 0, raw
+    rest_first = first[consumed:].strip()
+    rest_lines = ([rest_first] if rest_first else []) + lines[1:]
+    return grade, "\n".join(rest_lines).strip()
 
 
-def default_ilkokul_topic() -> Topic | None:
-    ensure_ilkokul_curriculum()
+def split_ilkokul_caption(caption: str) -> tuple[bool, str]:
+    """Alt yazıdaki ilkokul etiketini ayırır. Kalan metin çözüm olarak kalır."""
+    grade, rest = split_ilkokul_grade(caption)
+    return grade in {3, 4, AUTO_ILKOKUL_GRADE}, rest
+
+
+def default_ilkokul_topic(grade: int = 4) -> Topic | None:
+    ensure_grade_curriculum(grade)
     return (
         Topic.objects.filter(
             is_active=True,
             subject__is_active=True,
-            subject__content_bank=Subject.BANK_ILKOKUL,
+            subject__content_bank=bank_for_grade(grade),
         )
         .select_related("subject")
         .order_by("subject__sort_order", "sort_order", "id")
@@ -69,7 +133,7 @@ def is_ilkokul_question(question: Question | None) -> bool:
             .first()
         )
         subject = getattr(getattr(question, "topic", None), "subject", None)
-    return bool(subject and subject.content_bank == Subject.BANK_ILKOKUL)
+    return bool(subject and subject.content_bank in Subject.ILKOKUL_BANKS)
 
 
 def _is_visual_option_text(text: str) -> bool:
@@ -118,31 +182,66 @@ def classify_options_from_question(question: Question) -> dict[str, str]:
     return options
 
 
+def _marker_boost(norm: str, markers: tuple[str, ...]) -> int:
+    return 12 if any(_phrase_hit(norm, marker) for marker in markers) else 0
+
+
+def detect_ilkokul_grade(
+    stem: str,
+    options: dict[str, str] | None = None,
+    raw_text: str = "",
+) -> tuple[int, Topic | None]:
+    """Soru metnine göre 3. veya 4. sınıf konusunu seçer."""
+    topic3, score3 = classify_ilkokul3_question_scored(stem, options, raw_text)
+    topic4, score4 = classify_ilkokul_question_scored(stem, options, raw_text)
+    blob = "\n".join(
+        [stem or "", raw_text or "", *[str(v or "") for v in (options or {}).values()]]
+    )
+    norm = _norm(blob)
+    score3 += _marker_boost(norm, _GRADE3_MARKERS)
+    score4 += _marker_boost(norm, _GRADE4_MARKERS)
+    if score3 > score4 and topic3 is not None:
+        return 3, topic3
+    return 4, topic4
+
+
 def classify_ilkokul_topic(
     stem: str,
     options: dict[str, str] | None = None,
     raw_text: str = "",
+    grade: int = 4,
 ) -> Topic | None:
-    """Ders ve konuyu yalnızca ilkokul müfredatından seçer."""
-    topic = classify_ilkokul_question(stem, options, raw_text)
+    """Ders ve konuyu yalnızca ilgili sınıfın ilkokul müfredatından seçer."""
+    if int(grade or 4) == 3:
+        topic = classify_ilkokul3_question(stem, options, raw_text)
+    else:
+        topic = classify_ilkokul_question(stem, options, raw_text)
     if topic is not None:
         return topic
-    return default_ilkokul_topic()
+    return default_ilkokul_topic(grade)
 
 
 def place_telegram_question_in_ilkokul(
-    question: Question, caption: str = ""
+    question: Question, caption: str = "", grade: int | None = None
 ) -> Question:
     """OCR kaydını ilkokul havuzuna taşır: ders, konu, seviye, A–D, ilk_ kimlik."""
     options = classify_options_from_question(question)
     question.difficulty = classify_ilkokul_difficulty(
         question.stem or "", options, caption
     )
+    if grade is None:
+        parsed, _rest = split_ilkokul_grade(caption)
+        if parsed in {3, 4}:
+            grade = parsed
+        else:
+            grade, _detected = detect_ilkokul_grade(
+                question.stem or "", options, question.stem_below or ""
+            )
     topic = classify_ilkokul_topic(
-        question.stem or "", options, question.stem_below or ""
+        question.stem or "", options, question.stem_below or "", grade=grade
     )
     if topic is None:
-        topic = default_ilkokul_topic()
+        topic = default_ilkokul_topic(grade)
     if topic is not None:
         question.topic = topic
         if not (question.subtopic or "").strip():

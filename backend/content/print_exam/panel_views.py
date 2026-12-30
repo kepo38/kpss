@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.dateparse import parse_date
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
@@ -33,7 +34,12 @@ from .assemble import (
     subject_order_for_exam,
     subject_order_rows,
 )
-from .bank import ensure_ilkokul_curriculum, ilkokul_questions, ilkokul_subjects
+from .bank import (
+    ensure_grade_curriculum,
+    ilkokul_questions,
+    ilkokul_subjects,
+    panel_grade,
+)
 from .booklet import (
     booklet_questions,
     new_print_exam_token,
@@ -42,13 +48,17 @@ from .booklet import (
 )
 from .constants import DEFAULT_DURATION_MINUTES, GRADE_CHOICES, MAX_QUESTIONS
 from .cover import resolved_cover
+from .delivery import apply_delivery_mode, delivery_name
 from .difficulty import mix_report_for_exam, mix_report_for_ids, mix_summary
 from .cover_art import render_back_image, render_cover_image
 from .float_images import floats_by_page
+from .mix_profiles import profile_for_exam, profile_percents
+from .package_build import exam_package_info
 from .print_dpi import prepare_cover_upload_300dpi, prepare_question_image_300dpi
 from .print_options import print_options_from_post, resolved_print_options
 from .qr import qr_svg
 from .sheets import booklet_sheet_plan, decorate_question_pages
+from .week_lock import PACKAGE_KEY, filter_questions, lock_message, package_of, split_ids
 
 staff_required = user_passes_test(lambda u: u.is_active and u.is_staff)
 
@@ -73,8 +83,11 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
         grade = int(request.POST.get("grade") or 4)
     except (TypeError, ValueError):
         grade = 4
-    obj.grade = grade if grade in {c[0] for c in GRADE_CHOICES} else 4
-    obj.classroom = (request.POST.get("classroom") or "").strip()[:32]
+    package = package_of(obj)
+    if not package:
+        obj.grade = grade if grade in {c[0] for c in GRADE_CHOICES} else 4
+    if "classroom" in request.POST:
+        obj.classroom = (request.POST.get("classroom") or "").strip()[:32]
     date_raw = (request.POST.get("exam_date") or "").strip()
     obj.exam_date = parse_date(date_raw) if date_raw else None
     try:
@@ -87,6 +100,8 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
     if request.POST.get("print_options_present") == "1":
         previous = obj.print_options if isinstance(obj.print_options, dict) else {}
         obj.print_options = print_options_from_post(request.POST)
+        if package:
+            obj.print_options[PACKAGE_KEY] = package
         hidden = previous.get("hidden_images")
         if isinstance(hidden, list):
             obj.print_options["hidden_images"] = hidden
@@ -101,23 +116,25 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
         if "subject_order" not in request.POST and prev_order:
             from .assemble import normalize_subject_slugs
 
-            obj.print_options["subject_order"] = normalize_subject_slugs(prev_order)
-        included = included_subjects_from_post(request.POST)
+            obj.print_options["subject_order"] = normalize_subject_slugs(
+                prev_order, obj.grade
+            )
+        included = included_subjects_from_post(request.POST, obj.grade)
         if included is None:
             if "included_subjects" in previous:
                 obj.print_options["included_subjects"] = normalize_included_subjects(
-                    previous.get("included_subjects")
+                    previous.get("included_subjects"), obj.grade
                 )
             else:
-                obj.print_options["included_subjects"] = included_subjects_for_exam(None)
+                obj.print_options["included_subjects"] = included_subjects_for_exam(obj)
         else:
             obj.print_options["included_subjects"] = included
         from .assemble import subject_counts_for_exam, subject_counts_from_post
 
-        counts = subject_counts_from_post(request.POST)
+        counts = subject_counts_from_post(request.POST, obj.grade)
         if counts is None:
             counts = subject_counts_for_exam(
-                type("Prev", (), {"print_options": previous})()
+                type("Prev", (), {"print_options": previous, "grade": obj.grade})()
             )
         obj.print_options["subject_counts"] = counts
         excluded = exclude_exam_ids_from_post(request.POST, obj)
@@ -129,7 +146,7 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
     else:
         from .assemble import subject_counts_from_post
 
-        counts = subject_counts_from_post(request.POST)
+        counts = subject_counts_from_post(request.POST, obj.grade)
         excluded = exclude_exam_ids_from_post(request.POST, obj)
         if counts is not None or excluded is not None:
             opts = dict(obj.print_options) if isinstance(obj.print_options, dict) else {}
@@ -160,19 +177,29 @@ def _exam_from_post(request: HttpRequest, item: PrintExam | None) -> PrintExam:
 @login_required
 @staff_required
 def panel_print_exam_list(request: HttpRequest) -> HttpResponse:
-    ensure_ilkokul_curriculum()
-    exams = list(PrintExam.objects.all()[:80])
+    grade = panel_grade(request)
+    ensure_grade_curriculum(grade)
+    exams_qs = PrintExam.objects.all()
+    if grade == 3:
+        exams_qs = exams_qs.filter(grade=3)
+    else:
+        exams_qs = exams_qs.exclude(grade=3)
+    exams = list(exams_qs[:80])
     for exam in exams:
         exam.watermark_on = bool(resolved_print_options(exam).get("include_watermark"))
+        exam.package = package_of(exam)
+    title = "3. sınıf fiziki deneme" if grade == 3 else "İlkokul fiziki deneme"
     return render(
         request,
         "panel/print_exam_list.html",
         {
-            "page_title": "İlkokul fiziki deneme",
+            "page_title": title,
             "exams": exams,
-            "question_count": ilkokul_questions().count(),
+            "question_count": ilkokul_questions(grade).count(),
             "preview_exam": next((e for e in exams if e.question_count), None),
             "gemini_ok": gemini_configured(),
+            "ilkokul_grade": grade,
+            "sinif_qs": "?sinif=3" if grade == 3 else "",
         },
     )
 
@@ -187,7 +214,15 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
         previous_opts = resolved_print_options(exam) if exam and exam.pk else {}
         previous_kind = previous_opts.get("booklet_kind") or "A"
         previous_ab = bool(previous_opts.get("make_ab_booklets"))
+        previous_grade = int(exam.grade or 4) if exam and exam.pk else None
         exam = _exam_from_post(request, exam)
+        if previous_grade is not None and (3 if previous_grade == 3 else 4) != (
+            3 if int(exam.grade or 4) == 3 else 4
+        ):
+            opts = dict(exam.print_options) if isinstance(exam.print_options, dict) else {}
+            for key in ("subject_order", "included_subjects", "subject_counts"):
+                opts.pop(key, None)
+            exam.print_options = opts
         if not exam.title:
             messages.error(request, "Deneme adı gerekli.")
         else:
@@ -199,7 +234,7 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
                 ids = autofill_question_ids(exam, slug, "A")
                 n = replace_questions_preserving_key(exam, ids)
                 messages.success(request, f"Havuzdan dolduruldu · {n} soru.")
-                report = mix_report_for_ids(ids)
+                report = mix_report_for_ids(ids, profile_for_exam(exam))
                 if ids and not report["ok"]:
                     messages.error(
                         request,
@@ -221,7 +256,10 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             )
             if previous_kind == "B" and not previous_ab:
                 ids = restore_canonical_a_ids(ids, previous_kind, order)
-            report = mix_report_for_ids(ids)
+            ids, locked = split_ids(exam, ids)
+            if locked:
+                messages.error(request, lock_message(exam, len(locked)))
+            report = mix_report_for_ids(ids, profile_for_exam(exam))
             if ids and not report["ok"]:
                 messages.error(request, report["message"])
                 posted_ids = ids
@@ -233,8 +271,23 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
                     messages.success(request, "Kaydedildi.")
                 if action == "save":
                     return redirect("panel_print_exam_edit", exam_id=exam.pk)
-    ensure_ilkokul_curriculum()
-    subjects = ilkokul_subjects().prefetch_related("topics")
+    if exam and exam.pk:
+        class_choice = int(exam.grade or 4)
+    else:
+        raw_class = (request.POST.get("grade") or request.GET.get("sinif") or "").strip()
+        try:
+            class_choice = int(raw_class) if raw_class else 4
+        except (TypeError, ValueError):
+            class_choice = 4
+        if class_choice not in {1, 2, 3, 4}:
+            class_choice = 4
+    grade = 3 if class_choice == 3 else 4
+    if exam is None:
+        exam = PrintExam(grade=class_choice)
+    elif not exam.pk:
+        exam.grade = class_choice
+    ensure_grade_curriculum(grade)
+    subjects = ilkokul_subjects(grade).prefetch_related("topics")
     selected = []
     if exam and exam.pk:
         selected = list(
@@ -243,10 +296,12 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
             .order_by("number")
         )
     pool = (
-        ilkokul_questions()
+        ilkokul_questions(grade)
         .filter(is_published=True)
         .order_by("topic__subject__sort_order", "topic__sort_order", "id")[:400]
     )
+    if package_of(exam):
+        pool = filter_questions(exam, pool)
     selected_ids = {row.question.public_id for row in selected}
     posted_id_text = ""
     if request.method == "POST" and posted_ids is not None:
@@ -254,18 +309,24 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
         selected = []
         posted_id_text = "\n".join(posted_ids)
     if selected_ids:
-        mix = mix_report_for_ids(list(selected_ids))
+        mix = mix_report_for_ids(list(selected_ids), profile_for_exam(exam))
     elif exam and exam.pk:
         mix = mix_report_for_exam(exam)
     else:
-        mix = mix_report_for_ids([])
+        mix = mix_report_for_ids([], profile_for_exam(exam))
     return render(
         request,
         "panel/print_exam_form.html",
         {
-            "page_title": exam.title if exam and exam.pk else "Yeni fiziki deneme",
+            "page_title": exam.title if exam and exam.pk else (
+                "Yeni 3. sınıf deneme" if grade == 3 else "Yeni fiziki deneme"
+            ),
             "exam": exam,
-            "grades": GRADE_CHOICES,
+            "grades": [c for c in GRADE_CHOICES if c[0] == exam.grade] if package_of(exam) else GRADE_CHOICES,
+            "package": exam_package_info(exam) if exam.pk else None,
+            "mix_shares": ",".join(str(n) for n in profile_percents(profile_for_exam(exam))),
+            "ilkokul_grade": grade,
+            "sinif_qs": f"?sinif={class_choice}" if class_choice == 3 else "",
             "selected": selected,
             "pool": pool,
             "selected_ids": selected_ids,
@@ -277,7 +338,7 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
                 exam,
                 list(selected_ids) if request.method == "POST" and posted_ids is not None else None,
             ),
-            "prior_exams": prior_exams_for_form(exam),
+            "prior_exams": prior_exams_for_form(exam, grade),
             "exclude_exam_ids": set(exclude_exam_ids_for_exam(exam)),
             "mix_summary": mix_summary(mix),
             "mix_ok": mix["ok"],
@@ -302,12 +363,17 @@ def panel_print_exam_edit(request: HttpRequest, exam_id: int | None = None) -> H
 def panel_print_exam_booklet(request: HttpRequest, exam_id: int) -> HttpResponse:
     exam = get_object_or_404(PrintExam, pk=exam_id)
     options = resolved_print_options(exam)
+    delivery_mode = apply_delivery_mode(request.GET.get("teslim") or "", options)
     kind = (request.GET.get("kitapcik") or "A").strip().upper()
     if not options.get("make_ab_booklets") or kind != "B":
         kind = "A"
-    rows = booklet_questions(exam, kind)
+    rows = [] if delivery_mode == "optik" else booklet_questions(exam, kind)
     raw_pages, blank_n, _sheet_total = booklet_sheet_plan(rows)
-    question_pages = decorate_question_pages(raw_pages)
+    # Optik form ön kapağın arkasında (2. sayfa); sorular ondan sonra başlar.
+    first_page_no = 3 if options["include_optical"] else 2
+    question_pages = (
+        [] if delivery_mode == "optik" else decorate_question_pages(raw_pages, first_page_no)
+    )
     scan_url = parent_scan_url(exam, request)
     key_rows = []
     solution_rows = []
@@ -387,6 +453,7 @@ def panel_print_exam_booklet(request: HttpRequest, exam_id: int) -> HttpResponse
         {
             "page_title": exam.title,
             "exam": exam,
+            "ilkokul_grade": 3 if int(exam.grade or 4) == 3 else 4,
             "rows": rows,
             "question_pages": question_pages,
             "blank_pages": range(blank_n),
@@ -402,6 +469,8 @@ def panel_print_exam_booklet(request: HttpRequest, exam_id: int) -> HttpResponse
             "scan_url": scan_url,
             "print_options": options,
             "booklet_kind": kind,
+            "delivery_mode": delivery_mode,
+            "delivery_name": delivery_name(exam) if delivery_mode else "",
             "key_pages": key_pages,
             "solution_pages": solution_pages,
             "cover_floats": float_map.get("cover", []),
@@ -475,6 +544,16 @@ def panel_print_exam_publish(request: HttpRequest, exam_id: int) -> HttpResponse
     if exam.question_count < 1:
         messages.error(request, "Yayın için en az bir yayınlı soru gerekli.")
         return redirect("panel_print_exam_edit", exam_id=exam.pk)
+    _open, locked = split_ids(
+        exam, list(exam.items.values_list("question__public_id", flat=True))
+    )
+    if locked:
+        messages.error(
+            request,
+            f"Deneme yayınlanmadı. {len(locked)} soru fasikülün hafta kapsamı dışında. "
+            "Otomatik doldurma bu soruları çıkarır.",
+        )
+        return redirect("panel_print_exam_edit", exam_id=exam.pk)
     report = mix_report_for_exam(exam)
     if not report["ok"]:
         messages.error(request, report["message"].replace("Deneme kaydedilmedi. ", "Deneme yayınlanmadı. "))
@@ -501,6 +580,10 @@ def panel_print_exam_unpublish(request: HttpRequest, exam_id: int) -> HttpRespon
 @require_POST
 def panel_print_exam_delete(request: HttpRequest, exam_id: int) -> HttpResponse:
     exam = get_object_or_404(PrintExam, pk=exam_id)
+    grade = 3 if int(exam.grade or 4) == 3 else 4
     exam.delete()
     messages.success(request, "Deneme silindi.")
-    return redirect("panel_print_exam_list")
+    url = reverse("panel_print_exam_list")
+    if grade == 3:
+        return redirect(f"{url}?sinif=3")
+    return redirect(url)

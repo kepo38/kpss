@@ -8,6 +8,39 @@
 .pe-mix p { margin: 4px 0 0; }
 .pe-mix.is-bad { border-color: rgba(248, 113, 113, .55); }
 .pe-mix-warn { color: #fca5a5; }
+.pe-mix-suggest {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.pe-mix-suggest h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  color: #f3f5f8;
+}
+.pe-mix-suggest-group { margin: 0 0 10px; }
+.pe-mix-suggest-group strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #e4c98a;
+}
+.pe-mix-suggest ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.pe-mix-suggest li {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e8edf3;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.pe-mix-suggest .is-short { color: #f0c36a; }
+.pe-mix-suggest .btn { margin-top: 4px; }
 
 .pe-assemble {
   margin: 18px 0;
@@ -47,57 +80,121 @@
   font-size: 14px;
 }
 .pe-subject-order {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 12px 14px;
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(201, 168, 108, 0.28);
+  border-radius: 14px;
+  padding: 14px 16px 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.025));
+}
+.pe-subject-order-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
 }
 .pe-subject-order h3 {
-  margin: 0 0 4px;
-  font-size: 1rem;
+  margin: 0;
+  font-size: 1.05rem;
   color: #f3f5f8;
+}
+.pe-subject-order .hint {
+  margin: 0;
+  color: #c5ced8;
+  font-size: 0.9rem;
+  line-height: 1.4;
 }
 .pe-subject-order-list {
   list-style: none;
-  margin: 10px 0 0;
+  margin: 0;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 .pe-subject-order-list li {
-  display: flex;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
+  min-height: 48px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(8, 14, 28, 0.35);
   color: #f3f5f8;
 }
 .pe-order-n {
-  width: 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 999px;
+  background: rgba(201, 168, 108, 0.16);
+  color: #e4c98a;
   font-weight: 800;
+  font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
-  color: #c9a86c;
 }
 .pe-order-include {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 8px;
-  flex: 1;
+  gap: 10px;
+  min-width: 0;
   margin: 0;
   text-transform: none;
   letter-spacing: normal;
+  font-size: 15px;
   font-weight: 600;
   color: #f3f5f8;
   cursor: pointer;
 }
-.pe-order-name { flex: 1; font-weight: 600; }
-.pe-subject-order-list li.is-off { opacity: 0.55; }
+.pe-order-include input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: #c9a86c;
+}
+.pe-order-name {
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.pe-subject-order-list li.is-off {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.05);
+}
+.pe-subject-order-list li.is-off .pe-order-n {
+  background: rgba(255, 255, 255, 0.06);
+  color: #9aa6b4;
+}
+.pe-subject-order-list li.is-off .pe-order-name {
+  color: #9aa6b4;
+  font-weight: 500;
+}
 .pe-subject-card.is-off { opacity: 0.55; }
 .pe-subject-card.is-off .pe-subject-actions .btn { pointer-events: none; }
-.pe-order-actions { display: flex; gap: 6px; }
-.pe-order-actions .btn { padding: 4px 10px; font-size: 13px; }
-.pe-order-actions .btn:disabled { opacity: 0.4; cursor: default; }
+.pe-order-actions {
+  display: flex;
+  gap: 6px;
+}
+.pe-order-actions .btn {
+  min-width: 4.4rem;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.pe-order-actions .btn:disabled { opacity: 0.35; cursor: default; }
+@media (max-width: 640px) {
+  .pe-subject-order-list li {
+    grid-template-columns: 2rem minmax(0, 1fr);
+  }
+  .pe-order-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
 .pe-subject-card {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;

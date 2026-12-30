@@ -1,0 +1,13 @@
+{% url 'panel_print_exam_questions' as pool_url %}{% url 'panel_print_exam_list' as exam_url %}
+{% with area=url_name|slice:":17" kind=url_name|slice:"17:22" %}
+<div class="nav-section nav-ilkokul">
+  <p class="nav-label"><span class="nav-label-ilkokul">İlkokul</span></p>
+  {% if area == 'panel_print_exam_' and kind != 'quest' and kind != 'topic' and kind != 'pdf_i' %}
+    {% include 'panel/partials/nav_ilkokul_links.html' with switch_url=exam_url exam_active=True in_area=True %}
+  {% elif area == 'panel_print_exam_' %}
+    {% include 'panel/partials/nav_ilkokul_links.html' with switch_url=pool_url pool_active=True in_area=True %}
+  {% else %}
+    {% include 'panel/partials/nav_ilkokul_links.html' with switch_url=pool_url %}
+  {% endif %}
+</div>
+{% endwith %}
