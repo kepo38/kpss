@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <title>{% if delivery_mode %}{{ delivery_name }}-{{ delivery_mode }}-{{ booklet_kind }}{% else %}Baskı · {{ exam.title }}{% endif %}</title>
-  <link rel="stylesheet" href="{% static 'panel/print-exam-booklet.css' %}?v=53">
+  <link rel="stylesheet" href="{% static 'panel/print-exam-booklet.css' %}?v=55">
   <link rel="stylesheet" href="{% static 'panel/print-exam-layout.css' %}?v=4">
   <link rel="stylesheet" href="{% static 'panel/print-exam-cover.css' %}?v=9">
   <link rel="stylesheet" href="{% static 'panel/print-exam-back.css' %}?v=3">
@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="{% static 'panel/option-table.css' %}?v=5">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script defer src="{% static 'panel/math-render.js' %}?v=48"></script>
+  <script defer src="{% static 'panel/math-render.js' %}?v=52"></script>
   <script defer src="{% static 'panel/option-table.js' %}?v=6"></script>
   <script defer src="{% static 'panel/print-exam-option-render.js' %}?v=1"></script>
   <script defer src="{% static 'panel/print-exam-booklet.js' %}?v=10"></script>

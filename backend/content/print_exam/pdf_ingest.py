@@ -26,9 +26,9 @@ from .difficulty import classify_ilkokul_difficulty
 from .constants import MAX_POOL_QUESTIONS, MAX_QUESTIONS, OPTION_SET, OPTIONS
 from .pdf_chunks import pdf_read_chunks
 from .pdf_duplicates import DuplicateIndex
-from .pdf_figures import attach_row_figures
+from .pdf_figures import attach_row_figures, needs_figure, options_need_images
 from .pdf_key import apply_pdf_answer_key, read_pdf_answer_key
-from .pdf_math_marks import normalize_row_marks, prepare_json_text, repair_mark_text
+from .pdf_math_marks import normalize_math_marks, normalize_row_marks, prepare_json_text, repair_mark_text
 from .pdf_pages import gemini_blobs
 from .pdf_report import IngestResult, limit_warning, salvage_rows, unmatched_warning
 from .pdf_solve import attach_solutions
@@ -229,18 +229,22 @@ def parse_extracted_questions(raw: str, limit: int | None = MAX_QUESTIONS) -> li
     for row in rows:
         if not isinstance(row, dict):
             continue
-        stem = repair_mark_text(str(row.get("soru_metni") or row.get("stem") or "")).strip()
+        stem = normalize_math_marks(
+            repair_mark_text(str(row.get("soru_metni") or row.get("stem") or ""))
+        ).strip()
         if len(stem) < 8:
             incomplete += 1
             continue
         opts = {}
         for letter in OPTIONS:
-            opts[letter] = repair_mark_text(
-                str(
-                    row.get(letter)
-                    or row.get(letter.lower())
-                    or row.get(f"option_{letter.lower()}")
-                    or ""
+            opts[letter] = normalize_math_marks(
+                repair_mark_text(
+                    str(
+                        row.get(letter)
+                        or row.get(letter.lower())
+                        or row.get(f"option_{letter.lower()}")
+                        or ""
+                    )
                 )
             ).strip()[:1500]
         if not opts["A"]:
@@ -427,6 +431,18 @@ def match_ilkokul_topic(
     return topics[0] if topics else default
 
 
+def _row_ready(row: dict) -> bool:
+    if str(row.get("dogru") or "") not in OPTION_SET:
+        return False
+    if not str(row.get("cozum") or "").strip():
+        return False
+    if needs_figure(row) and not row.get("gorsel_png"):
+        return False
+    if options_need_images(row) and len(row.get("sik_png") or {}) < 4:
+        return False
+    return True
+
+
 def save_extracted_questions(
     rows: list[dict],
     *,
@@ -468,7 +484,7 @@ def save_extracted_questions(
             correct_option=row.get("dogru") or "",
             solution=str(row.get("cozum") or "")[:8000],
             submission_source=Question.SUBMISSION_SOURCE_PDF,
-            is_published=True,
+            is_published=_row_ready(row),
             difficulty=classify_ilkokul_difficulty(
                 str(row.get("stem") or ""),
                 {
@@ -492,7 +508,7 @@ def save_extracted_questions(
         from .assemble import replace_questions_preserving_key, subject_is_included
         from .week_lock import filter_questions
 
-        added = filter_questions(exam, created)
+        added = filter_questions(exam, [q for q in created if q.is_published])
         # Havuzda zaten olan soru, kopyası açılmadan kitapçığa alınır.
         old = [
             q for q in filter_questions(exam, seen.existing(grade))
@@ -510,6 +526,11 @@ def save_extracted_questions(
         if created or take:
             replace_questions_preserving_key(exam, existing + [q.public_id for q in take])
     created.warnings += seen.warnings(reused)
+    held = sum(1 for q in created if not q.is_published)
+    if held:
+        created.warnings.append(
+            f"{held} soru cevap, çözüm veya şekil eksik olduğu için yayına alınmadı."
+        )
     return created
 
 
@@ -601,13 +622,16 @@ def ingest_upload(
         collected, key_warnings = apply_pdf_answer_key(collected, key)
         warnings += key_warnings
         warnings += attach_row_figures(data, collected)
-    grouped: dict[int, list[dict]] = {}
-    for row in collected:
-        grouped.setdefault(id(row.get("_blob")), []).append(row)
-    for rows in grouped.values():
-        blob = rows[0].get("_blob") or b""
-        mime = rows[0].get("_mime") or "application/pdf"
-        warnings += attach_solutions(blob, mime, rows, grade=grade)
+    if (data or b"").lstrip().startswith(b"%PDF"):
+        warnings += attach_solutions(data, "application/pdf", collected, grade=grade)
+    else:
+        grouped: dict[int, list[dict]] = {}
+        for row in collected:
+            grouped.setdefault(id(row.get("_blob")), []).append(row)
+        for rows in grouped.values():
+            blob = rows[0].get("_blob") or b""
+            mime = rows[0].get("_mime") or "application/pdf"
+            warnings += attach_solutions(blob, mime, rows, grade=grade)
     for row in collected:
         row.pop("_blob", None)
         row.pop("_mime", None)

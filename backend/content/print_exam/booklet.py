@@ -206,6 +206,10 @@ def question_print_row(
     from .layout import question_image_box, question_image_side
 
     stem_above, stem_below = _stem_parts(q)
+    from .pdf_math_marks import normalize_math_marks
+
+    stem_above = normalize_math_marks(stem_above)
+    stem_below = normalize_math_marks(stem_below)
     has_img = bool(q.image)
     has_img_2 = bool(getattr(q, "image_2", None))
     return {

@@ -532,7 +532,7 @@
     );
     src = src.replace(/(?<!\n)(?=\d+\.\s+(?:Tek\/|Kağıttaki))/gi, "\n");
     src = src.replace(
-      /(?<!\n)(?=[A-E]\)\s+(?:\d|[\u0027\u2019]|[A-Za-zÇĞİÖŞÜçğıöşü]))/g,
+      /(?<!\n)(?<![A-Za-zÇĞİÖŞÜçğıöşü])(?=[A-E]\)\s+(?:\d|[\u0027\u2019]|[A-Za-zÇĞİÖŞÜçğıöşü]))/g,
       "\n"
     );
     src = src.replace(/([❌✅])(?!\n)(?=[A-E]\))/g, "$1\n");
@@ -1308,6 +1308,9 @@
     var src = String(text || "")
       .replace(/\r\n/g, "\n")
       .replace(/\r/g, "\n")
+      .replace(/\\neq/g, "@@NEQ@@")
+      .replace(/\\n/g, "\n")
+      .replace(/@@NEQ@@/g, "\\neq")
       .replace(/[\u200B-\u200D\uFEFF]/g, "")
       .replace(/＊/g, "*")
       .replace(/＿/g, "_");
@@ -1784,6 +1787,9 @@
       }
     }
     if (!src.trim()) return "";
+    src = src.replace(/\$\$([\s\S]+?)\$\$/g, function (_, body) {
+      return "$$" + String(body || "").replace(/\s*\n\s*/g, " ") + "$$";
+    });
 
     var lines = src.split("\n");
     var html = [];
@@ -1814,7 +1820,7 @@
         continue;
       }
 
-      if (examMode && /^\|/.test(trimmed)) {
+      if (/^\|/.test(trimmed)) {
         closeNested();
         closeList();
         var block = [];

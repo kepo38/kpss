@@ -82,7 +82,13 @@ def render_page_png(data: bytes, page_index: int, scale: float = 2.0) -> bytes:
         doc.close()
 
 
-def crop_page_png(data: bytes, page_index: int, box: list[float], scale: float = 2.0) -> bytes:
+def crop_page_png(
+    data: bytes,
+    page_index: int,
+    box: list[float],
+    scale: float = 2.0,
+    pad: float = 0.012,
+) -> bytes:
     """box 0–1 veya 0–1000 olabilir: [x, y, w, h] ya da [ymin, xmin, ymax, xmax]."""
     fitz = _fitz()
     if not fitz or len(box) < 4:
@@ -101,7 +107,6 @@ def crop_page_png(data: bytes, page_index: int, box: list[float], scale: float =
         if w > 1 or h > 1 or x + w > 1.05 or y + h > 1.05:
             ymin, xmin, ymax, xmax = nums
             x, y, w, h = xmin, ymin, max(0.01, xmax - xmin), max(0.01, ymax - ymin)
-        pad = 0.012
         x0 = max(0.0, x - pad) * rect.width
         y0 = max(0.0, y - pad) * rect.height
         x1 = min(1.0, x + w + pad) * rect.width

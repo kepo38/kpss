@@ -186,6 +186,112 @@ class PdfIngestTests(IngestBase):
         self.assertEqual(rows[0]["dogru"], "C")
         self.assertTrue(any("İPTAL" in w for w in warnings))
 
+    def test_row_answer_key_reads_subject_lines(self):
+        from content.print_exam.pdf_key import parse_answer_key_text
+
+        text = "\n".join([
+            "Cevap anahtarı", "1", "2", "3",
+            "Türkçe", "D", "B", "A",
+            "Matematik", "A", "C", "D",
+            "Din Kültürü ve Ahlak", "Bilgisi", "B", "A", "C",
+        ])
+        key = parse_answer_key_text(text)
+        self.assertEqual(key["Türkçe"][1], "D")
+        self.assertEqual(key["Matematik"][3], "D")
+        self.assertEqual(key["Din Kültürü"][2], "A")
+
+    def test_pdf_text_repairs_break_and_table(self):
+        from content.print_exam.pdf_math_marks import normalize_math_marks
+
+        broken = normalize_math_marks("I. (CE\\nD) üçgeninde çevre kaç cm?")
+        self.assertIn("(CED)", broken)
+        self.assertNotIn("\\n", broken)
+        cleaned = normalize_math_marks(
+            "Aşağıdaki görselde doğrular verilmiştir.\n"
+            "$$\\begin{array}{c}\n\\text{Görsel}\n\\end{array}$$\n"
+            "$\\succ \\angle ABD$ açısı 35 derecedir.\n"
+            "I. (CE\nD) üçgeninde"
+        )
+        self.assertNotIn("Görsel", cleaned)
+        self.assertNotIn("\\succ", cleaned)
+        self.assertIn("(CED)", cleaned)
+        self.assertIn("\\neq", normalize_math_marks("2 \\neq 3"))
+        table = normalize_math_marks(
+            "$$\\begin{array}{|c|c|}\n\\text{Besin} & \\text{Oran} \\\\\n\\hline\nYağ & 10\n\\end{array}$$"
+        )
+        self.assertIn("| Besin | Oran |", table)
+        self.assertIn("| Yağ | 10 |", table)
+
+    def test_solution_must_belong_to_question(self):
+        from content.print_exam.pdf_solve import solution_matches_row
+
+        row = {
+            "stem": "Bir tur rehberinin gezdirdiği yerin görseli verilmiştir.",
+            "options": {"A": "sahil", "B": "ova", "C": "tarım", "D": "köprü"},
+        }
+        self.assertTrue(solution_matches_row(row, "Görseldeki yaya köprüsü D şıkkıdır."))
+        self.assertFalse(solution_matches_row(row, "Ahmet pastasını 8 dilime bölmüştür."))
+
+    def test_incomplete_pdf_question_stays_unpublished(self):
+        made = save_extracted_questions(
+            [{
+                **row("Matematik", "", "Yukarıdaki görselde açı kaç derecedir?"),
+                "options": NUMS,
+                "dogru": "B",
+            }],
+            default_topic=None,
+            grade=3,
+        )
+        self.assertFalse(made[0].is_published)
+        ready = save_extracted_questions(
+            [{
+                **row("Matematik", "", "12 ile 8 toplanınca kaç eder?"),
+                "options": NUMS,
+                "dogru": "A",
+                "cozum": "12 + 8 = 20, cevap A.",
+            }],
+            default_topic=None,
+            grade=3,
+        )
+        self.assertTrue(ready[0].is_published)
+
+    def test_figure_crop_uses_page_image_not_neighbor_text(self):
+        import fitz
+        from content.print_exam.pdf_figures import attach_row_figures
+
+        doc = fitz.open()
+        page = doc.new_page(width=300, height=400)
+        page.insert_text((20, 40), "1. Aşağıdaki görselde şekil vardır.")
+        pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 50), 0)
+        pix.clear_with(40)
+        page.insert_image(fitz.Rect(20, 60, 140, 140), pixmap=pix)
+        page.insert_text((20, 180), "2. Komşu sorunun uzun metni burada A) bir B) iki")
+        pdf = doc.tobytes()
+        doc.close()
+        rows = [{
+            "stem": "Aşağıdaki görselde şekil vardır.",
+            "soru_no": 1,
+            "sayfa": 0,
+            "options": {"A": "bir", "B": "iki", "C": "üç", "D": "dört"},
+            "gorsel_kutu": [0.05, 0.40, 0.9, 0.2],
+        }]
+        attach_row_figures(pdf, rows)
+        self.assertTrue(rows[0].get("gorsel_png"))
+        from content.print_exam.pdf_figures import _looks_like_neighbor
+
+        self.assertTrue(
+            _looks_like_neighbor(
+                "tanın sonunda parkurun tiğine göre ekipler üçüncü B) 2000 D) 2300",
+                "Aşağıdaki görselde kesişen doğru parçaları verilmiştir.",
+            )
+        )
+        self.assertFalse(
+            _looks_like_neighbor(
+                "1. Tahmin 7825 + 2 2. Tahmin 3104 - 2",
+                "Sayı bulma oyununda oyuncu üç sayı söylemiş ve durum şu şekilde oluşmuştur.",
+            )
+        )
+
     def test_long_pdf_is_split_into_page_groups(self):
         import fitz
         from content.print_exam.pdf_chunks import pdf_read_chunks

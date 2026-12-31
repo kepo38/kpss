@@ -1590,7 +1590,7 @@ class FormattedText extends StatelessWidget {
     // Mutlak değer denemesi: ...edelim:A) / ❌B) / C) 5'in...
     src = src.replaceAllMapped(
       RegExp(
-        r'(?<!\n)(?=[A-E]\)\s+(?:\d|[\u0027\u2019]|[A-Za-zÇĞİÖŞÜçğıöşü]))',
+        r'(?<!\n)(?<![A-Za-zÇĞİÖŞÜçğıöşü])(?=[A-E]\)\s+(?:\d|[\u0027\u2019]|[A-Za-zÇĞİÖŞÜçğıöşü]))',
       ),
       (_) => '\n',
     );

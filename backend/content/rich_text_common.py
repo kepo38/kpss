@@ -2396,7 +2396,7 @@ def restore_collapsed_breaks(text: str) -> str:
         flags=re.I,
     )
     src = re.sub(
-        r"(?<!\n)(?=[A-E]\)\s+(?:\d|[\'\u2019]|[A-Za-zÇĞİÖŞÜçğıöşü]))",
+        r"(?<!\n)(?<![A-Za-zÇĞİÖŞÜçğıöşü])(?=[A-E]\)\s+(?:\d|[\'\u2019]|[A-Za-zÇĞİÖŞÜçğıöşü]))",
         "\n",
         src,
     )

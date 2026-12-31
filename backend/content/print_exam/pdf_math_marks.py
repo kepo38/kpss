@@ -116,9 +116,62 @@ def _math_marks(tex: str) -> str:
     return _UNICODE_RE.sub(lambda m: _UNICODE[m.group(0)], out)
 
 
+def clean_pdf_text(text: str) -> str:
+    """Kaçan satır sonunu ve şekilden kopan kısa etiketi düzeltir."""
+    src = (text or "").replace("\r\n", "\n").replace("\\neq", "@@NEQ@@").replace("\\n", "\n").replace("@@NEQ@@", "\\neq")
+    src = re.sub(
+        r"\(([A-ZÇĞİÖŞÜ]{1,4})\s*\n\s*([A-ZÇĞİÖŞÜ]{1,3})\)",
+        r"(\1\2)",
+        src,
+    )
+    src = re.sub(
+        r"\$\$\\begin\{array\}\{c\}\s*\\text\{Görsel\}\s*\\end\{array\}\$\$",
+        "",
+        src,
+    )
+    src = re.sub(r"\$\\succ\s*", "$", src)
+    src = re.sub(r"[ \t]+\n", "\n", src)
+    return src.strip()
+
+
+def _cell_text(cell: str) -> str:
+    body = (cell or "").strip()
+    body = re.sub(r"\\text\{([^{}]*)\}", r"\1", body)
+    body = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"\1/\2", body)
+    body = body.replace("\\dots", "…").replace("\\hline", "").strip()
+    return body
+
+
+def array_to_pipe_table(text: str) -> str:
+    """Basit LaTeX tabloyu baskının okuduğu | satırına çevirir."""
+    src = text or ""
+
+    def repl(match: re.Match) -> str:
+        spec = match.group(1)
+        body = match.group(2)
+        if "|" not in spec and "&" not in body:
+            return match.group(0)
+        rows = []
+        for raw in re.split(r"\\\\", body):
+            line = raw.replace("\\hline", "").strip()
+            if not line or line in {"\\hline"}:
+                continue
+            cells = [_cell_text(c) for c in line.split("&")]
+            if any(cells):
+                rows.append("| " + " | ".join(cells) + " |")
+        return "\n".join(rows) if rows else match.group(0)
+
+    return re.sub(
+        r"\$\$?\\begin\{array\}\{([^}]*)\}(.*?)\\end\{array\}\$\$?",
+        repl,
+        src,
+        flags=re.S,
+    )
+
+
 def normalize_math_marks(text: str) -> str:
     """Renkli üçgen, kare ve yıldızı baskının okuduğu işarete indirger."""
-    src = repair_mark_text(text or "")
+    src = array_to_pipe_table(clean_pdf_text(repair_mark_text(text or "")))
     if not src:
         return src
 

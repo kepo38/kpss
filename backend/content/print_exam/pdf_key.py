@@ -31,6 +31,70 @@ def _subject_of(line: str) -> str:
     return ""
 
 
+def _letter(piece: str) -> str:
+    up = (piece or "").upper().replace("İ", "I")
+    if up in {"IPTAL", "A", "B", "C", "D"}:
+        return "IPTAL" if up == "IPTAL" else up
+    return ""
+
+
+def _parse_row_key(lines: list[str]) -> dict[str, dict[int, str]]:
+    """Üstte soru numaraları, altta ders satırı ve harfler."""
+    start = -1
+    for i, line in enumerate(lines):
+        if line == "1" or line.startswith("1 "):
+            start = i
+            break
+    if start < 0:
+        return {}
+    numbers: list[int] = []
+    i = start
+    while i < len(lines) and re.fullmatch(r"\d{1,2}", lines[i]):
+        numbers.append(int(lines[i]))
+        i += 1
+    if len(numbers) < 2:
+        joined = lines[start].split()
+        if len(joined) >= 2 and all(re.fullmatch(r"\d{1,2}", p) for p in joined):
+            numbers = [int(p) for p in joined]
+            i = start + 1
+        else:
+            return {}
+    key: dict[str, dict[int, str]] = {}
+    current = ""
+    letters: list[str] = []
+
+    def flush() -> None:
+        nonlocal letters
+        if current and letters:
+            key[current] = {
+                numbers[n]: letters[n]
+                for n in range(min(len(numbers), len(letters)))
+            }
+        letters = []
+
+    while i < len(lines):
+        line = lines[i]
+        name = _subject_of(line)
+        if name:
+            flush()
+            current = name
+            for piece in re.split(r"\s+", line):
+                letter = _letter(piece)
+                if letter:
+                    letters.append(letter)
+            i += 1
+            continue
+        if current and _fold(line) in {"bilgisi", "ahlak bilgisi", "ve ahlak bilgisi"}:
+            i += 1
+            continue
+        parts = [_letter(piece) for piece in re.split(r"\s+", line)]
+        if current and parts and all(parts):
+            letters.extend(parts)
+        i += 1
+    flush()
+    return key if sum(len(v) for v in key.values()) >= 4 else {}
+
+
 def parse_answer_key_text(text: str) -> dict[str, dict[int, str]]:
     """A kitapçığı anahtarı: ders → soru no → A–D veya IPTAL."""
     raw = text or ""
@@ -38,6 +102,9 @@ def parse_answer_key_text(text: str) -> dict[str, dict[int, str]]:
     if cut:
         raw = raw[: cut.start()]
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    row_key = _parse_row_key(lines)
+    if row_key:
+        return row_key
     subjects: list[str] = []
     for line in lines:
         name = _subject_of(line)
@@ -93,7 +160,7 @@ def read_pdf_answer_key(data: bytes) -> tuple[dict[str, dict[int, str]], str]:
 
 def apply_pdf_answer_key(rows: list[dict], key: dict[str, dict[int, str]]) -> tuple[list[dict], list[str]]:
     if not key:
-        return rows, []
+        return rows, ["Cevap anahtarı okunamadı; doğru şık anahtardan yazılmadı."]
     kept: list[dict] = []
     skipped = 0
     matched = 0

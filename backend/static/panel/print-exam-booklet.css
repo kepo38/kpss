@@ -512,7 +512,7 @@ body.q-print-one .q-side .q-image:not(.has-w) img {
 
 .q-options {
   list-style: none;
-  margin: 0.8mm 0 0;
+  margin: 4.8mm 0 0;
   padding: 0;
 }
 .q-options[hidden] {
@@ -521,7 +521,7 @@ body.q-print-one .q-side .q-image:not(.has-w) img {
 .q-opt-table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1.6mm 0 0;
+  margin: 4.8mm 0 0;
   font-family: var(--q-serif);
   font-size: 12pt;
   line-height: 1.3;
