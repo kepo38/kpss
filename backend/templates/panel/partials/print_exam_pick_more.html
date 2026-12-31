@@ -1,7 +1,16 @@
-{% if card.more_count %}
-<div class="pe-pick-more" data-pick-more data-offset="{{ card.more_offset }}" data-usage="{{ card.more_usage }}" data-url="{% url 'panel_print_exam_pick_more' %}?ders={{ card.slug }}&amp;{% if exam.pk %}exam={{ exam.pk }}{% else %}sinif={{ ilkokul_grade }}{% endif %}">
-  <input type="text" data-pick-search placeholder="Bu dersin tüm sorularında ara" aria-label="{{ card.name }} sorularında ara" autocomplete="off">
-  <button class="btn btn-ghost" type="button" data-pick-load>Daha fazla göster</button>
+{% if card.questions %}
+<div class="pe-pick-more" data-pick-more{% if card.more_count %} data-offset="{{ card.more_offset }}" data-usage="{{ card.more_usage }}"{% endif %} data-url="{% url 'panel_print_exam_pick_more' %}?ders={{ card.slug }}&amp;{% if exam.pk %}exam={{ exam.pk }}{% else %}sinif={{ ilkokul_grade }}{% endif %}">
+  <label class="pe-pick-topic">
+    <span>Konu</span>
+    <select data-pick-topic aria-label="{{ card.name }} konusu">
+      <option value="">Tüm konular</option>
+      {% for topic in card.topics %}
+      <option value="{{ topic.slug }}">{{ topic.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <input type="text" data-pick-search placeholder="Bu derste veya seçilen konuda ara" aria-label="{{ card.name }} sorularında ara" autocomplete="off">
+  <button class="btn btn-ghost" type="button" data-pick-load{% if not card.more_count %} hidden{% endif %}>Daha fazla göster</button>
   <span class="hint" data-pick-status aria-live="polite"></span>
 </div>
 {% endif %}

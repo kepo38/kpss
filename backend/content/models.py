@@ -168,10 +168,12 @@ class Question(models.Model):
     SUBMISSION_SOURCE_PANEL = ""
     SUBMISSION_SOURCE_TELEGRAM = "telegram"
     SUBMISSION_SOURCE_PANEL_OCR = "panel_ocr"
+    SUBMISSION_SOURCE_PDF = "pdf"
     SUBMISSION_SOURCE_CHOICES = [
         (SUBMISSION_SOURCE_PANEL, "Panel"),
         (SUBMISSION_SOURCE_TELEGRAM, "Telegram"),
         (SUBMISSION_SOURCE_PANEL_OCR, "Panel OCR"),
+        (SUBMISSION_SOURCE_PDF, "PDF"),
     ]
 
     public_id = models.CharField(
@@ -437,6 +439,12 @@ class Question(models.Model):
         default="",
         db_index=True,
         verbose_name="Kaynak",
+    )
+    panel_checked_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Panelde kontrol",
+        help_text="Telegram veya PDF sorusu düzenleme formunda kaydedilince dolar.",
     )
     telegram_chat_id = models.BigIntegerField(
         blank=True,

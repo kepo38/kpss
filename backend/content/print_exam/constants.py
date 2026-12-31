@@ -14,6 +14,7 @@ OPTIONS = "ABCD"  # İlkokul 4. sınıf: dört şık
 OPTION_SET = frozenset(OPTIONS)
 STUDENT_NO_DIGITS = 4
 MAX_QUESTIONS = 70  # İlkokul denemesi tavanı
+MAX_POOL_QUESTIONS = 120  # PDF’den havuza tek seferde alınacak soru
 DEFAULT_DURATION_MINUTES = 90
 TOKEN_LENGTH = 12
 OMR_PX_PER_MM = 10  # 2100×2970 kanonik okuma tuvali

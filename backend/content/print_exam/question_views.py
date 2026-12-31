@@ -464,6 +464,16 @@ def panel_print_exam_question_edit(
             if not obj.option_a and not obj.option_a_image:
                 messages.error(request, "A şıkkı gerekli.")
             else:
+                if (
+                    question
+                    and obj.submission_source
+                    in {
+                        Question.SUBMISSION_SOURCE_TELEGRAM,
+                        Question.SUBMISSION_SOURCE_PDF,
+                    }
+                    and not obj.panel_checked_at
+                ):
+                    obj.panel_checked_at = timezone.now()
                 obj.save()
                 exam_grade_n = 3 if exam and int(exam.grade or 4) == 3 else 4
                 if exam and exam_grade_n != grade:
@@ -496,7 +506,13 @@ def panel_print_exam_question_edit(
                     )
                     messages.success(request, "Soru kaydedildi ve kitapçığa eklendi.")
                     return redirect("panel_print_exam_edit", exam_id=exam.pk)
-                messages.success(request, "Soru kaydedildi.")
+                if obj.is_published:
+                    messages.success(request, "Soru kaydedildi.")
+                else:
+                    messages.warning(
+                        request,
+                        "Soru kaydedildi. Bu Soru Kullanılabilir işaretli olmadığı için deneme ve kitapçık havuzunda görünmez.",
+                    )
                 return redirect("panel_print_exam_question_edit", question_id=obj.pk)
         from .question_draft import keep_draft
 

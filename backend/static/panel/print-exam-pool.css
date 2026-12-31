@@ -182,9 +182,16 @@
   min-width: 260px;
 }
 
+.pe-pool-use-line {
+  margin-top: 6px;
+}
+
 .pe-pool-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   min-width: 148px;
-  text-align: right;
+  text-align: center;
   font-size: 12px;
   color: var(--muted);
   line-height: 1.45;
@@ -194,6 +201,27 @@
   display: block;
   color: #d7deea;
   font-variant-numeric: tabular-nums;
+}
+
+.pe-pool-level {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pe-pool-level time {
+  display: inline;
+}
+
+.pe-pool-level .badge {
+  flex: 0 0 auto;
+}
+
+.pe-pool-row:hover,
+.pe-pool-row:focus-within {
+  position: relative;
+  z-index: 5;
 }
 
 .pe-pool-use {
@@ -207,7 +235,7 @@
   position: absolute;
   left: 0;
   top: calc(100% + 6px);
-  z-index: 4;
+  z-index: 6;
   min-width: 160px;
   padding: 8px 10px;
   border-radius: 10px;

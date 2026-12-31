@@ -37,11 +37,12 @@ def salvage_rows(raw: str) -> list[dict]:
         rows.append(row)
 
 
-def limit_warning(total: int) -> list[str]:
-    if total <= MAX_QUESTIONS:
+def limit_warning(total: int, cap: int | None = None) -> list[str]:
+    limit = MAX_QUESTIONS if cap is None else cap
+    if total <= limit:
         return []
     return [
-        f"{total - MAX_QUESTIONS} soru atlandı: tek seferde en fazla {MAX_QUESTIONS} soru alınır. "
+        f"{total - limit} soru atlandı: tek seferde en fazla {limit} soru alınır. "
         "Kalan sorular için dosyanın o bölümünü ayrı yükleyin."
     ]
 

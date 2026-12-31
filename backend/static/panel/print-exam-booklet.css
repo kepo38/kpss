@@ -685,9 +685,11 @@ body.q-print-one .q-side .q-image:not(.has-w) img {
 .rich-green { color: #15803d; }
 .rich-red { color: #b91c1c; }
 .rich-blue { color: #1d4ed8; }
+.rich-orange { color: #c2410c; }
 .rich-green .katex,
 .rich-red .katex,
-.rich-blue .katex { color: inherit; }
+.rich-blue .katex,
+.rich-orange .katex { color: inherit; }
 
 /* KaTeX varsayılanı 1.21em; soru yazısıyla aynı punto. Sonraki satırdaki kesir taşmasın. */
 .q-block .katex,

@@ -1393,7 +1393,7 @@
     var holders = [];
     // Önce renk bölgelerini yer tutucuya al; markdown tüm cümlede çalışsın.
     var protectedSrc = src.replace(
-      /\{(green|red|blue)\}([\s\S]+?)\{\/\1\}/g,
+      /\{(green|red|blue|orange)\}([\s\S]+?)\{\/\1\}/g,
       function (_, color, inner) {
         var idx = holders.length;
         holders.push({
@@ -1564,7 +1564,7 @@
       return "§§C" + idx + "§§";
     }
     src = src.replace(
-      /\{(green|red|blue)\}([\s\S]+?)\{\/\1\}/g,
+      /\{(green|red|blue|orange)\}([\s\S]+?)\{\/\1\}/g,
       function (_, color, inner) {
         return pushHolder(
           '<span class="rich-' +

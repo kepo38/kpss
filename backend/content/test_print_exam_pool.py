@@ -125,6 +125,26 @@ class LimitTests(PoolBase):
         data = self.more(offset=0, exam="")
         self.assertEqual(data["next"], 80)
 
+    def test_topic_filter(self):
+        other = Topic.objects.filter(subject=self.topic.subject).exclude(pk=self.topic.pk).first()
+        Question.objects.create(
+            public_id="tother", topic=other, stem="Başka konunun sorusu",
+            option_a="a", correct_option="A", is_published=True,
+        )
+        data = self.more(konu=other.slug)
+        self.assertEqual(data["total"], 1)
+        self.assertIn("tother", data["html"])
+        self.assertNotIn("p000", data["html"])
+        data = self.more(konu=self.topic.slug, q="SORUSU 125")
+        self.assertEqual(data["total"], 1)
+        self.assertIn("p125", data["html"])
+        data = self.more(konu="ilk-mat-yok")
+        self.assertEqual(data["total"], 0)
+        form = self.client.get(f"/panel/fiziki-deneme/{self.exam.pk}/")
+        self.assertContains(form, "data-pick-topic")
+        self.assertContains(form, self.topic.name)
+        self.assertContains(form, other.name)
+
     def test_load_more_requires_staff(self):
         self.client.logout()
         res = self.client.get(reverse("panel_print_exam_pick_more"), {"ders": "ilk-turkce"})

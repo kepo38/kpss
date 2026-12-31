@@ -330,7 +330,7 @@ def subject_cards(
     included = set(included_subjects_for_exam(exam))
     blocked = public_ids_used_in_exams(exclude_exam_ids_for_exam(exam))
     current_id = getattr(exam, "pk", None) if exam is not None else None
-    from .pick_more import first_page
+    from .pick_more import first_page, pick_topics
 
     for slug in subject_order_for_exam(exam):
         name = names[slug]
@@ -363,6 +363,7 @@ def subject_cards(
                 "pool_short": max(0, target - pool_count) if on else 0,
                 "questions": pool,
                 "selected_ids": selected_ids if on else set(),
+                "topics": pick_topics(rows),
                 **more,
             }
         )

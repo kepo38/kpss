@@ -1,4 +1,4 @@
-/* Seçim listesine sonraki soruları ekler ve dersin tamamında arar. Yüklenen satırlar yerinde kalır. */
+/* Seçim listesine sonraki soruları ekler, konuya göre süzer ve dersin tamamında arar. Yüklenen satırlar yerinde kalır. */
 (function () {
   var ta = document.getElementById("print-exam-ids");
   if (!ta) return;
@@ -28,10 +28,13 @@
     var card = bar.closest(".pe-subject-card");
     var list = card.querySelector(".pe-subject-pick");
     var search = bar.querySelector("[data-pick-search]");
+    var topic = bar.querySelector("[data-pick-topic]");
     var load = bar.querySelector("[data-pick-load]");
     var status = bar.querySelector("[data-pick-status]");
-    var next = parseInt(bar.getAttribute("data-offset"), 10) || 0;
+    var rawOffset = bar.getAttribute("data-offset");
+    var next = rawOffset === null ? null : (parseInt(rawOffset, 10) || 0);
     var query = "";
+    var konu = "";
     var searchNext = null;
     var hits = {};
     var total = 0;
@@ -41,17 +44,19 @@
 
     function boxes() { return list.querySelectorAll("input[data-pid]"); }
 
+    function narrowed() { return !!(query || konu); }
+
     function paint(message) {
       var shown = 0;
       boxes().forEach(function (box) {
         var label = box.closest("label");
-        var out = !!query && !hits[box.getAttribute("data-pid")];
+        var out = narrowed() && !hits[box.getAttribute("data-pid")];
         label.classList.toggle("is-filtered", out);
         if (!out && !label.hidden) shown += 1;
       });
-      load.hidden = (query ? searchNext : next) === null;
+      load.hidden = (narrowed() ? searchNext : next) === null;
       if (message) status.textContent = message;
-      else if (query) status.textContent = total ? total + " sonuç" : "Sonuç bulunamadı.";
+      else if (narrowed()) status.textContent = total ? total + " sonuç" : "Sonuç bulunamadı.";
       else status.textContent = shown + " soru listede";
     }
 
@@ -65,7 +70,7 @@
       tpl.content.querySelectorAll("input[data-pid]").forEach(function (box) {
         var pid = box.getAttribute("data-pid");
         var label = box.closest("label");
-        if (query) hits[pid] = true;
+        if (narrowed()) hits[pid] = true;
         if (have[pid]) return;
         var off = blocked(box.getAttribute("data-used-exams"));
         label.hidden = off;
@@ -84,14 +89,15 @@
       load.disabled = true;
       status.textContent = "Yükleniyor…";
       var url = bar.getAttribute("data-url") + "&offset=" + offset +
-        (query ? "&q=" + encodeURIComponent(query) : "");
+        (query ? "&q=" + encodeURIComponent(query) : "") +
+        (konu ? "&konu=" + encodeURIComponent(konu) : "");
       fetch(url, { credentials: "same-origin" })
         .then(function (res) { return res.json(); })
         .then(function (data) {
           if (mine !== seq) return;
           if (!data.ok) throw new Error("load");
           var added = add(data.html);
-          if (query) {
+          if (narrowed()) {
             searchNext = data.next;
             total = data.total;
           } else {
@@ -104,41 +110,47 @@
         .catch(function () {
           if (mine !== seq) return;
           load.disabled = false;
-          if (query) searchNext = offset;
+          if (narrowed()) searchNext = offset;
           paint("Sorular yüklenemedi. Yeniden deneyin.");
         });
     }
 
-    function runSearch() {
+    function runFilter() {
       var value = search.value.trim();
-      if (value === query) return;
+      var chosen = topic.value;
+      if (value === query && chosen === konu) return;
       seq += 1;
       query = value;
+      konu = chosen;
       hits = {};
       searchNext = null;
       load.disabled = false;
       list.scrollTop = 0;
-      if (query) fetchPage(0);
+      if (narrowed()) fetchPage(0);
       else paint();
     }
 
     load.addEventListener("click", function () {
-      fetchPage(query ? searchNext : next);
+      fetchPage(narrowed() ? searchNext : next);
     });
     search.addEventListener("input", function () {
       clearTimeout(timer);
-      timer = setTimeout(runSearch, 300);
+      timer = setTimeout(runFilter, 300);
     });
     search.addEventListener("keydown", function (e) {
       if (e.key !== "Enter") return;
       e.preventDefault();
       clearTimeout(timer);
-      runSearch();
+      runFilter();
+    });
+    topic.addEventListener("change", function () {
+      clearTimeout(timer);
+      runFilter();
     });
 
     function fill() {
       if (load.disabled) return;
-      if (!query && next !== null && !list.querySelector("label.check:not([hidden])")) fetchPage(next);
+      if (!narrowed() && next !== null && !list.querySelector("label.check:not([hidden])")) fetchPage(next);
       else paint();
     }
     card.querySelector("[data-pick]").addEventListener("click", fill);

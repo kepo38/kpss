@@ -17,7 +17,7 @@ _MIN_NEAR_LEN = 60
 def _key(text: str) -> str:
     """Biçim ve boşluk farklarını atar; işlem işaretlerini korur (2+3 ≠ 2-3)."""
     s = unicodedata.normalize("NFKC", text or "")
-    s = re.sub(r"<!--.*?-->|\{/?(?:green|red|blue)\}|</?u>", " ", s, flags=re.S)
+    s = re.sub(r"<!--.*?-->|\{/?(?:green|red|blue|orange)\}|</?u>", " ", s, flags=re.S)
     s = s.replace("İ", "i").lower().replace("\u0307", "").translate(_FOLD)
     s = re.sub(r"\\(?:times|cdot)", "×", s).replace("\\div", "÷").translate(_FOLD)
     s = s.replace("**", "")

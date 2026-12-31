@@ -8,8 +8,9 @@ from django.urls import reverse
 
 from content.models import Question, Topic
 from content.print_exam.bank import ensure_grade_curriculum
-from content.print_exam.constants import MAX_QUESTIONS
+from content.print_exam.constants import MAX_POOL_QUESTIONS
 from content.print_exam.ilkokul3_classify import classify_ilkokul3_question
+from content.print_exam.pdf_math_marks import normalize_math_marks
 from content.print_exam.pdf_ingest import (
     _curriculum_prompt,
     ingest_upload,
@@ -73,6 +74,11 @@ class PdfIngestTests(IngestBase):
         self.assertIn("Hayat Bilgisi", prompt)
         self.assertNotIn("Sosyal Bilgiler", prompt)
         self.assertIn("Sosyal Bilgiler", _curriculum_prompt(4))
+        self.assertIn("{orange}", prompt)
+        self.assertIn("blacktriangledown", prompt)
+        self.assertIn("array", prompt)
+        self.assertIn("{red}K{/red}", prompt)
+        self.assertIn("gorsel_kutu", prompt)
 
     def test_uppercase_subject_and_topic_carry(self):
         topic = match_ilkokul_topic("İNGİLİZCE", "", None, grade=3)
@@ -95,10 +101,10 @@ class PdfIngestTests(IngestBase):
         self.assertEqual(len(made), 1)
         self.assertIn("Din Kültürü", made.warnings[0])
         many = save_extracted_questions(
-            [row(stem=f"Bu {i}. cümlede hangi sözcük eksik?") for i in range(MAX_QUESTIONS + 2)],
+            [row(stem=f"Bu {i}. cümlede hangi sözcük eksik?") for i in range(MAX_POOL_QUESTIONS + 2)],
             default_topic=None, grade=3,
         )
-        self.assertEqual(len(many), MAX_QUESTIONS)
+        self.assertEqual(len(many), MAX_POOL_QUESTIONS)
         self.assertIn("2 soru atlandı", many.warnings[0])
 
     def test_truncated_json_keeps_complete_rows(self):
@@ -111,7 +117,8 @@ class PdfIngestTests(IngestBase):
         rows = parse_extracted_questions(json.dumps({"sorular": [raw_row(), {"ders": "x"}]}))
         self.client.force_login(self.user)
         with patch("content.print_exam.ingest_views.gemini_configured", return_value=True), \
-                patch("content.print_exam.pdf_ingest.gemini_split_blob", return_value=rows):
+                patch("content.print_exam.pdf_ingest.gemini_split_blob", return_value=rows), \
+                patch("content.print_exam.pdf_ingest.attach_solutions", return_value=[]):
             res = self.client.post(
                 reverse("panel_print_exam_pdf_ingest"),
                 {"booklet": SimpleUploadedFile("a.pdf", b"%PDF-1.4 x"), "sinif": "3"},
@@ -121,10 +128,75 @@ class PdfIngestTests(IngestBase):
 
     def test_ingest_returns_warnings(self):
         with patch("content.print_exam.pdf_ingest.gemini_split_blob",
-                   return_value=[row("Din Kültürü")]):
+                   return_value=[row("Din Kültürü")]), \
+                patch("content.print_exam.pdf_ingest.attach_solutions", return_value=[]):
             made = ingest_upload(b"%PDF-1.4", "a.pdf", default_topic=None, grade=3)
         self.assertEqual(len(made), 0)
         self.assertTrue(made.warnings)
+
+    def test_colored_shapes_become_print_marks(self):
+        text = normalize_math_marks("12 × ({mavi}▼{/mavi} × 43) ve {turuncu}■{/turuncu} {yeşil}★{/yeşil}")
+        self.assertIn("{blue}$\\blacktriangledown${/blue}", text)
+        self.assertIn("{orange}$\\blacksquare${/orange}", text)
+        self.assertIn("{green}$\\bigstar${/green}", text)
+        stacked = normalize_math_marks(
+            "$$\\begin{array}{r} 632{red}$\\blacktriangle${/red} \\\\ +{orange}■{/orange}381 \\end{array}$$"
+        )
+        self.assertIn("\\color{red}{\\blacktriangle}", stacked)
+        self.assertIn("\\color{orange}{\\blacksquare}", stacked)
+        self.assertNotIn("{red}$", stacked)
+
+    def test_saved_question_keeps_solution_and_marks(self):
+        made = save_extracted_questions(
+            [{
+                **row("Matematik", "", "Buna göre {blue}▼{/blue} × {red}▲{/red} kaçtır?"),
+                "options": NUMS,
+                "dogru": "C",
+                "cozum": "▼ yerine 25, ▲ yerine 102 gelir. 25 × 102 = 2550.",
+            }],
+            default_topic=None,
+            grade=3,
+        )
+        self.assertEqual(made[0].correct_option, "C")
+        self.assertIn("2550", made[0].solution)
+        self.assertIn("{blue}$\\blacktriangledown${/blue}", made[0].stem)
+        self.assertIn("{red}$\\blacktriangle${/red}", made[0].stem)
+        self.assertEqual(made[0].submission_source, Question.SUBMISSION_SOURCE_PDF)
+
+    def test_answer_key_marks_cancel_and_letter(self):
+        from content.print_exam.pdf_key import apply_pdf_answer_key, parse_answer_key_text
+
+        text = "\n".join([
+            "Cevap Anahtarları", "Türkçe", "Matematik",
+            "1", "C", "D",
+            "2", "B", "İPTAL",
+            "B kitapçığı", "1", "A", "A",
+        ])
+        key = parse_answer_key_text(text)
+        self.assertEqual(key["Türkçe"][1], "C")
+        self.assertEqual(key["Matematik"][2], "IPTAL")
+        rows, warnings = apply_pdf_answer_key(
+            [
+                {"ders": "Türkçe", "soru_no": 1, "dogru": ""},
+                {"ders": "Matematik", "soru_no": 2, "dogru": "A"},
+            ],
+            key,
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["dogru"], "C")
+        self.assertTrue(any("İPTAL" in w for w in warnings))
+
+    def test_long_pdf_is_split_into_page_groups(self):
+        import fitz
+        from content.print_exam.pdf_chunks import pdf_read_chunks
+
+        doc = fitz.open()
+        for _ in range(6):
+            doc.new_page()
+        chunks = pdf_read_chunks(doc.tobytes(), "uzun.pdf")
+        doc.close()
+        self.assertEqual(len(chunks), 2)
+        self.assertEqual(chunks[1][2], 5)
 
 
 class FormDraftTests(IngestBase):

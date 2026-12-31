@@ -102,7 +102,7 @@ def panel_print_exam_pdf_ingest(request: HttpRequest) -> HttpResponse:
     scan = f" ({parts})" if parts else ""
     messages.success(
         request,
-        f"{len(created)} soru kırıldı{scan}{extra}. Ders PDF’den tarandı; kontrol edip gerekirse düzeltin.",
+        f"{len(created)} soru kırıldı{scan}{extra}. Ders tarandı, çözüm yazıldı; kontrol edip gerekirse düzeltin.",
     )
     return back
 

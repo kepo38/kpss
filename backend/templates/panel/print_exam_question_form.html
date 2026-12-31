@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="{% static 'panel/print-exam-question-image.css' %}?v=6">
 <link rel="stylesheet" href="{% static 'panel/print-exam-question-add.css' %}?v=3">
 <link rel="stylesheet" href="{% static 'panel/print-exam-skill-tag.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'panel/print-exam-question-save.css' %}?v=1">
 {% if figure_uri %}<link rel="stylesheet" href="{% static 'panel/print-exam-figure-delete.css' %}?v=1">{% endif %}
 <div class="crumb">
   <a href="{% url 'panel_print_exam_list' %}{{ sinif_qs }}">{% if ilkokul_grade == 3 %}3. sınıf fiziki deneme{% else %}İlkokul fiziki deneme{% endif %}</a> /
@@ -190,16 +191,18 @@
     <p class="hint">Çözüm görseli de aynı şekilde eklenir ve düzenlenir.</p>
     <p class="pe-q-status hint" data-field="solution_image"></p>
   </div>
-  <label class="checkbox">
-    <input type="checkbox" name="is_published" value="1" {% if not draft or draft.is_published %}checked{% endif %}>
-    Yayınlı (kitapçık havuzunda görünsün)
-  </label>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
-    <button class="btn btn-primary" type="submit">{% if exam %}Kaydet ve kitapçığa ekle{% else %}Kaydet{% endif %}</button>
-    <a class="btn btn-ghost" href="{% url 'panel_print_exam_questions' %}">Havuz</a>
-    {% if exam %}
-    <a class="btn btn-ghost" href="{% url 'panel_print_exam_edit' exam.id %}">Kitapçık</a>
-    {% endif %}
+  <div class="pe-q-save">
+    <label class="checkbox">
+      <input type="checkbox" name="is_published" value="1" {% if not draft or draft.is_published %}checked{% endif %}>
+      <span>Bu Soru Kullanılabilir</span>
+    </label>
+    <div class="pe-q-save-actions">
+      <button class="btn btn-primary" type="submit">{% if exam %}Kaydet ve kitapçığa ekle{% else %}Kaydet{% endif %}</button>
+      <a class="btn btn-ghost" href="{% url 'panel_print_exam_questions' %}">Havuz</a>
+      {% if exam %}
+      <a class="btn btn-ghost" href="{% url 'panel_print_exam_edit' exam.id %}">Kitapçık</a>
+      {% endif %}
+    </div>
   </div>
 </form>
 
@@ -246,6 +249,7 @@
 <script defer src="{% static 'panel/print-exam-image-edit.js' %}?v=6"></script>
 <script defer src="{% static 'panel/print-exam-question-image.js' %}?v=6"></script>
 <script defer src="{% static 'panel/print-exam-question-topic.js' %}?v=3"></script>
+<script defer src="{% static 'panel/print-exam-question-save.js' %}?v=2"></script>
 <script defer src="{% static 'panel/print-exam-question-preview.js' %}?v=12"></script>
 {% if figure_uri %}<script defer src="{% static 'panel/print-exam-figure-delete.js' %}?v=1"></script>{% endif %}
 {% endblock %}

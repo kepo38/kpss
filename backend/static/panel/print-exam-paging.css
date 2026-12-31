@@ -27,5 +27,27 @@
   font: inherit;
   font-size: 13px;
 }
+.pe-pick-topic {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pe-pick-topic select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline, rgba(255, 255, 255, 0.15));
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
 .pe-pick-more [hidden] { display: none; }
 .pe-subject-pick label.check.is-filtered { display: none; }

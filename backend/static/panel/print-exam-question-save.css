@@ -1,0 +1,39 @@
+/* Soru formu — yayın kutusu ve kaydet satırı. */
+.pe-q-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.pe-q-save label.checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #e8edf3;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+.pe-q-save label.checkbox input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #14a3b8;
+  cursor: pointer;
+}
+.pe-q-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

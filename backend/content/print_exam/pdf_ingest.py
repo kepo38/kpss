@@ -23,23 +23,46 @@ from .bank import (
 )
 from .grade3_bank import ILKOKUL3_CURRICULUM
 from .difficulty import classify_ilkokul_difficulty
-from .constants import MAX_QUESTIONS, OPTION_SET, OPTIONS
+from .constants import MAX_POOL_QUESTIONS, MAX_QUESTIONS, OPTION_SET, OPTIONS
+from .pdf_chunks import pdf_read_chunks
 from .pdf_duplicates import DuplicateIndex
+from .pdf_figures import attach_row_figures
+from .pdf_key import apply_pdf_answer_key, read_pdf_answer_key
+from .pdf_math_marks import normalize_row_marks, prepare_json_text, repair_mark_text
 from .pdf_pages import gemini_blobs
 from .pdf_report import IngestResult, limit_warning, salvage_rows, unmatched_warning
+from .pdf_solve import attach_solutions
 
 _ILKOKUL_PDF_PROMPT = """Bu dosya ilkokul (1–4. sınıf) çoktan seçmeli deneme / föy sayfasıdır.
-Görev: görünen her soruyu JSON olarak ayır (kır). Soruyu ÇÖZME.
+Görev: görünen her soruyu JSON olarak ayır (kır). Bu adımda çözme; çözüm ayrı yazılır.
 
 Kurallar:
 - Türkçe karakterleri doğru yaz.
-- Matematik varsa LaTeX $...$ kullan.
+- Matematik varsa LaTeX $...$ kullan. Çarpma × → $\\times$, bölme ÷ → $\\div$.
+- Dikey toplama / çıkarma düz satıra yığma. LaTeX array kullan:
+  $$\\begin{array}{r} 632\\color{red}{\\blacktriangle} \\\\ +\\color{orange}{\\blacksquare}381 \\\\ \\hline 9\\color{green}{\\bigstar}10 \\end{array}$$
+  Soru cümlesi array'in altında kalsın. \\hphantom kullanma.
+- Renkli küçük şekli olduğu gibi koru; şekli silme, yerine sayı yazma.
+- Şıkta veya cümlede yalnızca bazı harfler kırmızıysa o harfleri {red}K{/red} yaz. Kelimenin tamamını boyama. Düz metinde renk kaybolursa şıklar birbirinin aynı görünür.
+- Harita, kroki, şekil, abaküs, devre, tablo görseli varsa soru_metnine “yukarıdaki” diye bırakma; görseli kutula.
+  sayfa bu parçadaki sayfa sırasıdır, 1’den başlar.
+  gorsel_kutu: [x, y, w, h] sayfaya göre 0–1. Şekil yoksa boş liste.
+  Şıklar şekilse sik_kutulari: {"A": [x, y, w, h], "B": [...], "C": [...], "D": [...]}. Değilse {}.
+- soru_no: sorunun kendi dersindeki numarası. Kapak ve cevap anahtarını soru sayma.
+- Cevap anahtarında İPTAL yazan soruyu yazma.
+  Satır içindeki renk, $...$ dışında yazılsın:
+  mavi → {blue}$\\blacktriangledown${/blue}
+  kırmızı → {red}$\\blacktriangle${/red}
+  turuncu → {orange}$\\blacksquare${/orange}
+  yeşil → {green}$\\bigstar${/green}
+  $...$ veya array içinde renk etiketi kullanma; \\color{orange}{\\blacksquare} yaz.
+  Aynı şekil soru boyunca aynı renk ve aynı işaretle yazılsın.
 - Doğru şık yalnızca sayfada açıkça yazılıysa doldur; yoksa dogru boş kalsın.
 - Cevap uydurma. Kapak, yönerge, reklam metnini soru sayma.
 - DERS TARAMASI ZORUNLU: sayfa üstü / sütun başlığı / şerit (TÜRKÇE, MATEMATİK, FEN BİLİMLERİ, SOSYAL BİLGİLER, DİN KÜLTÜRÜ, İNGİLİZCE) değişene kadar sonraki sorular o derse aittir. Her soruda ders doldur; hepsini Türkçe yazma.
 
 JSON:
-{"sorular":[{"ders":"Türkçe","konu":"Okuma","soru_metni":"...","A":"...","B":"...","C":"...","D":"...","E":"...","dogru":""}]}
+{"sorular":[{"ders":"Türkçe","konu":"Okuma","soru_no":1,"sayfa":1,"soru_metni":"...","A":"...","B":"...","C":"...","D":"...","E":"...","dogru":"","gorsel_kutu":[],"sik_kutulari":{}}]}
 
 Ders adları yalnızca: Türkçe, Matematik, Fen Bilimleri, Sosyal Bilgiler, Din Kültürü, İngilizce.
 """
@@ -160,7 +183,7 @@ def _curriculum_prompt(grade: int = 4) -> str:
 
 
 def _loads_payload(raw: str) -> Any:
-    text = (raw or "").strip()
+    text = prepare_json_text((raw or "").strip())
     if not text:
         return {}
     fence = re.search(r"```(?:json)?\s*([\[{].*)\s*```", text, re.DOTALL)
@@ -183,6 +206,7 @@ def _loads_payload(raw: str) -> Any:
 
 
 def parse_extracted_questions(raw: str, limit: int | None = MAX_QUESTIONS) -> list[dict]:
+    raw = prepare_json_text(raw or "")
     data = _loads_payload(raw)
     rows: list = []
     warnings: list[str] = []
@@ -205,25 +229,31 @@ def parse_extracted_questions(raw: str, limit: int | None = MAX_QUESTIONS) -> li
     for row in rows:
         if not isinstance(row, dict):
             continue
-        stem = str(row.get("soru_metni") or row.get("stem") or "").strip()
+        stem = repair_mark_text(str(row.get("soru_metni") or row.get("stem") or "")).strip()
         if len(stem) < 8:
             incomplete += 1
             continue
         opts = {}
         for letter in OPTIONS:
-            opts[letter] = str(
-                row.get(letter)
-                or row.get(letter.lower())
-                or row.get(f"option_{letter.lower()}")
-                or ""
-            ).strip()[:500]
+            opts[letter] = repair_mark_text(
+                str(
+                    row.get(letter)
+                    or row.get(letter.lower())
+                    or row.get(f"option_{letter.lower()}")
+                    or ""
+                )
+            ).strip()[:1500]
         if not opts["A"]:
             incomplete += 1
             continue
         dogru = str(row.get("dogru") or row.get("dogru_cevap") or row.get("correct") or "").strip().upper()
+        if dogru in {"IPTAL", "İPTAL"}:
+            continue
         if dogru not in OPTION_SET:
             dogru = ""
-        out.append(
+        soru_no = row.get("soru_no") or row.get("no") or row.get("number")
+        sayfa = row.get("sayfa") or row.get("page")
+        parsed = normalize_row_marks(
             {
                 "stem": stem[:8000],
                 "ders": str(row.get("ders") or row.get("subject") or "").strip(),
@@ -232,6 +262,11 @@ def parse_extracted_questions(raw: str, limit: int | None = MAX_QUESTIONS) -> li
                 "dogru": dogru,
             }
         )
+        parsed["soru_no"] = int(soru_no) if str(soru_no).isdigit() else 0
+        parsed["sayfa"] = int(sayfa) if str(sayfa).isdigit() else 0
+        parsed["gorsel_kutu"] = row.get("gorsel_kutu") or row.get("gorsel") or []
+        parsed["sik_kutulari"] = row.get("sik_kutulari") or {}
+        out.append(parsed)
         if limit and len(out) >= limit:
             break
     if incomplete:
@@ -399,12 +434,13 @@ def save_extracted_questions(
     exam: PrintExam | None = None,
     grade: int = 4,
 ) -> list[Question]:
-    created = IngestResult(warnings=limit_warning(len(rows)))
+    created = IngestResult(warnings=limit_warning(len(rows), MAX_POOL_QUESTIONS))
     unmatched: list[dict] = []
     last_ders = ""
     last_konu = ""
     seen = DuplicateIndex(grade)
-    for row in rows[:MAX_QUESTIONS]:
+    for row in rows[:MAX_POOL_QUESTIONS]:
+        row = normalize_row_marks(row)
         ders, konu = resolve_scan_fields(row, last_ders, last_konu)
         last_ders, last_konu = ders or last_ders, konu
         opts = row.get("options") or {}
@@ -430,6 +466,8 @@ def save_extracted_questions(
             option_d=opts.get("D") or "",
             option_e="",
             correct_option=row.get("dogru") or "",
+            solution=str(row.get("cozum") or "")[:8000],
+            submission_source=Question.SUBMISSION_SOURCE_PDF,
             is_published=True,
             difficulty=classify_ilkokul_difficulty(
                 str(row.get("stem") or ""),
@@ -442,6 +480,7 @@ def save_extracted_questions(
             ),
         )
         q.save()
+        _attach_saved_images(q, row)
         seen.remember(q.stem, opts)
         created.append(q)
     created.warnings += unmatched_warning(unmatched)
@@ -472,6 +511,31 @@ def save_extracted_questions(
             replace_questions_preserving_key(exam, existing + [q.public_id for q in take])
     created.warnings += seen.warnings(reused)
     return created
+
+
+def _attach_saved_images(question: Question, row: dict) -> None:
+    from django.core.files.base import ContentFile
+
+    png = row.get("gorsel_png") or b""
+    if png:
+        question.image.save(f"{question.public_id}.png", ContentFile(png), save=False)
+        question.stem_image_position = Question.STEM_IMAGE_ABOVE
+        question.save(update_fields=["image", "stem_image_position"])
+    crops = row.get("sik_png") or {}
+    if not crops:
+        return
+    fields = []
+    for letter, blob in crops.items():
+        field = f"option_{letter.lower()}_image"
+        if not blob or not hasattr(question, field):
+            continue
+        getattr(question, field).save(
+            f"{question.public_id}_{letter}.png", ContentFile(blob), save=False
+        )
+        fields.append(field)
+    if fields:
+        question.options_are_images = True
+        question.save(update_fields=[*fields, "options_are_images"])
 
 
 def gemini_split_blob(data: bytes, mime: str, grade: int = 4) -> list[dict]:
@@ -509,20 +573,44 @@ def ingest_upload(
     exam: PrintExam | None = None,
     grade: int = 4,
 ) -> list[Question]:
-    blobs = gemini_blobs(data, filename)
+    chunks = pdf_read_chunks(data, filename) or [
+        (mime, blob, 0) for mime, blob in gemini_blobs(data, filename)
+    ]
     collected: list[dict] = []
     errors: list[str] = []
     warnings: list[str] = []
-    for mime, blob in blobs:
+    for mime, blob, page_offset in chunks:
         try:
             rows = gemini_split_blob(blob, mime, grade=grade)
         except Exception as exc:
             errors.append(str(exc)[:240])
             continue
+        for row in rows:
+            local = int(row.get("sayfa") or 0)
+            row["sayfa"] = page_offset + (local - 1 if local else 0)
+            row["_blob"] = blob
+            row["_mime"] = mime
         collected.extend(rows)
         warnings += getattr(rows, "warnings", [])
     if not collected:
         raise RuntimeError(errors[0] if errors else "Dosyada soru bulunamadı.")
+    if (data or b"").lstrip().startswith(b"%PDF") or (filename or "").lower().endswith(".pdf"):
+        key, note = read_pdf_answer_key(data)
+        if note:
+            warnings.append(note)
+        collected, key_warnings = apply_pdf_answer_key(collected, key)
+        warnings += key_warnings
+        warnings += attach_row_figures(data, collected)
+    grouped: dict[int, list[dict]] = {}
+    for row in collected:
+        grouped.setdefault(id(row.get("_blob")), []).append(row)
+    for rows in grouped.values():
+        blob = rows[0].get("_blob") or b""
+        mime = rows[0].get("_mime") or "application/pdf"
+        warnings += attach_solutions(blob, mime, rows, grade=grade)
+    for row in collected:
+        row.pop("_blob", None)
+        row.pop("_mime", None)
     created = save_extracted_questions(
         collected,
         default_topic=default_topic,

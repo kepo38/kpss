@@ -1,0 +1,11 @@
+/* Havuz — Telegram veya PDF sorusu kaydedilince görünen kontrol damgası. */
+.pe-pool-checked {
+  display: block;
+  margin: -4px 0 4px;
+  color: #3dce6a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+}

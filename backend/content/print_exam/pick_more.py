@@ -17,6 +17,16 @@ from .week_lock import filter_questions
 PICK_PAGE = 80
 
 
+def pick_topics(rows: list) -> list[dict]:
+    """Dersteki yayınlı soruların konuları, ilk geçiş sırasıyla."""
+    seen = {}
+    for q in rows:
+        topic = q.topic
+        if topic.slug not in seen:
+            seen[topic.slug] = {"slug": topic.slug, "name": topic.name}
+    return list(seen.values())
+
+
 def first_page(rows: list, chosen: list, usage_for) -> tuple[list, dict]:
     """İlk parça + dışarıda kalan seçili sorular. Sıra, sonraki parçalarla aynıdır."""
     head, rest = rows[:PICK_PAGE], rows[PICK_PAGE:]
@@ -55,6 +65,9 @@ def panel_print_exam_pick_more(request):
     if slug not in _slugs_for(exam_grade(exam)):
         return JsonResponse({"ok": False}, status=400)
     rows = filter_questions(exam, _published_for_slug(slug))
+    konu = (request.GET.get("konu") or "").strip()
+    if konu:
+        rows = [q for q in rows if q.topic.slug == konu]
     words = _fold(request.GET.get("q") or "").split()[:8]
     if words:
         def hit(q):
